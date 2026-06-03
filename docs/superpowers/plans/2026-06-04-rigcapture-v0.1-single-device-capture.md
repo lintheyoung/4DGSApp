@@ -954,6 +954,20 @@ final class CaptureFormatSelectorTests: XCTestCase {
         XCTAssertEqual(result?.targetFPS, 60)
         XCTAssertEqual(result?.reason, "fallback_4k60_format")
     }
+
+    func testIgnoresSub1080HighFPSWhen1080OrBetterExists() {
+        let options = [
+            CaptureFormatOption(cameraPosition: "back", lens: "wide", width: 1280, height: 720, minFPS: 30, maxFPS: 240, supportsCustomExposure: true, supportsWhiteBalanceLock: true, supportsFocusLock: true),
+            CaptureFormatOption(cameraPosition: "back", lens: "wide", width: 1920, height: 1080, minFPS: 30, maxFPS: 120, supportsCustomExposure: true, supportsWhiteBalanceLock: true, supportsFocusLock: true)
+        ]
+
+        let result = CaptureFormatSelector().selectBestFormat(from: options)
+
+        XCTAssertEqual(result?.format.width, 1920)
+        XCTAssertEqual(result?.format.height, 1080)
+        XCTAssertEqual(result?.targetFPS, 120)
+        XCTAssertEqual(result?.reason, "best_available_120fps_format")
+    }
 }
 ```
 
@@ -986,7 +1000,7 @@ struct CaptureFormatSelector {
         let candidates = rearFormats.isEmpty ? formats : rearFormats
 
         if let highFPS = candidates
-            .filter({ $0.maxFPS >= 120 })
+            .filter({ $0.maxFPS >= 120 && $0.width >= 1920 && $0.height >= 1080 })
             .sorted(by: qualitySort)
             .first {
             return CaptureFormatSelection(format: highFPS, targetFPS: 120, reason: "best_available_120fps_format")
@@ -1126,7 +1140,7 @@ import Foundation
 struct DiskSpaceMonitor {
     let minimumFreeBytes: Int64
 
-    init(minimumFreeBytes: Int64 = 2_000_000_000) {
+    init(minimumFreeBytes: Int64 = 5_000_000_000) {
         self.minimumFreeBytes = minimumFreeBytes
     }
 
