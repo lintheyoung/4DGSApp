@@ -1528,6 +1528,29 @@ Review-corrected requirements for this task:
 - `VideoFileWriter.append(sampleBuffer:)` must be throwing so writer failures, failed `startWriting()`, and failed appends are observable by recording orchestration. `finish` must report `Result<Void, Error>` and clear writer state after completion.
 - Clamp helper logic must reject non-finite values and invalid ranges.
 
+- [ ] **Step 0: Add focused clamp helper tests**
+
+Create `RigCaptureTests/CameraParameterControllerTests.swift` with:
+
+```swift
+import XCTest
+@testable import RigCapture
+
+final class CameraParameterControllerTests: XCTestCase {
+    func testFiniteClampClampsWithinValidRange() {
+        XCTAssertEqual(CameraParameterControllerHelpers.finiteClamp(12, min: 0, max: 10, fallback: 5), 10)
+        XCTAssertEqual(CameraParameterControllerHelpers.finiteClamp(-2, min: 0, max: 10, fallback: 5), 0)
+        XCTAssertEqual(CameraParameterControllerHelpers.finiteClamp(7, min: 0, max: 10, fallback: 5), 7)
+    }
+
+    func testFiniteClampUsesFallbackForNonFiniteInputsAndInvalidRanges() {
+        XCTAssertEqual(CameraParameterControllerHelpers.finiteClamp(.nan, min: 0, max: 10, fallback: 5), 5)
+        XCTAssertEqual(CameraParameterControllerHelpers.finiteClamp(.infinity, min: 0, max: 10, fallback: 5), 5)
+        XCTAssertEqual(CameraParameterControllerHelpers.finiteClamp(7, min: 10, max: 0, fallback: 5), 5)
+    }
+}
+```
+
 - [ ] **Step 1: Implement CameraParameterController**
 
 Create `RigCapture/Capture/CameraParameterController.swift` with:
@@ -1535,6 +1558,16 @@ Create `RigCapture/Capture/CameraParameterController.swift` with:
 ```swift
 import AVFoundation
 import Foundation
+
+enum CameraParameterControllerHelpers {
+    static func finiteClamp(_ value: Double, min minimum: Double, max maximum: Double, fallback: Double) -> Double {
+        guard value.isFinite, minimum.isFinite, maximum.isFinite, fallback.isFinite, minimum <= maximum else {
+            return fallback
+        }
+
+        return Swift.max(minimum, Swift.min(maximum, value))
+    }
+}
 
 final class CameraParameterController {
     struct AppliedParameters {
@@ -1544,49 +1577,78 @@ final class CameraParameterController {
 
     func applyParameters(to device: AVCaptureDevice, config: CaptureConfig, elapsedSeconds: Double) throws -> AppliedParameters {
         var warnings: [String] = []
+
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
 
-        if device.isFocusModeSupported(.locked) {
+        let focusLockSupported = device.isFocusModeSupported(.locked)
+        if focusLockSupported {
             device.focusMode = .locked
         } else {
             warnings.append("focus_lock_unavailable")
         }
 
         if device.isWhiteBalanceModeSupported(.locked) {
-            device.whiteBalanceMode = .locked
+            applyWhiteBalanceLockIfPossible(to: device, config: config, warnings: &warnings)
         } else {
             warnings.append("white_balance_lock_unavailable")
         }
 
         let requestedISO = config.requestedISO
-        let appliedISO = clamp(requestedISO ?? Double(device.iso), min: Double(device.activeFormat.minISO), max: Double(device.activeFormat.maxISO))
+        let targetISO = CameraParameterControllerHelpers.finiteClamp(
+            requestedISO ?? Double(device.iso),
+            min: Double(device.activeFormat.minISO),
+            max: Double(device.activeFormat.maxISO),
+            fallback: Double(device.iso)
+        )
+
         let requestedExposure = config.requestedExposureDurationSeconds
-        let exposureSeconds = requestedExposure ?? CMTimeGetSeconds(device.exposureDuration)
-        let minExposure = CMTimeGetSeconds(device.activeFormat.minExposureDuration)
-        let maxExposure = CMTimeGetSeconds(device.activeFormat.maxExposureDuration)
-        let appliedExposure = clamp(exposureSeconds, min: minExposure, max: maxExposure)
+        let currentExposure = CMTimeGetSeconds(device.exposureDuration)
+        let targetExposure = CameraParameterControllerHelpers.finiteClamp(
+            requestedExposure ?? currentExposure,
+            min: CMTimeGetSeconds(device.activeFormat.minExposureDuration),
+            max: CMTimeGetSeconds(device.activeFormat.maxExposureDuration),
+            fallback: currentExposure
+        )
 
         if device.isExposureModeSupported(.custom) {
-            device.setExposureModeCustom(duration: CMTime(seconds: appliedExposure, preferredTimescale: 1_000_000), iso: Float(appliedISO))
+            device.setExposureModeCustom(
+                duration: CMTime(seconds: targetExposure, preferredTimescale: 1_000_000_000),
+                iso: Float(targetISO),
+                completionHandler: nil
+            )
+            warnings.append("custom_exposure_pending_confirmation")
         } else {
             warnings.append("custom_exposure_unavailable")
         }
 
-        if let requestedLens = config.requestedLensPosition, device.isFocusModeSupported(.locked) {
-            device.setFocusModeLocked(lensPosition: Float(clamp(requestedLens, min: 0, max: 1)))
+        if let requestedLens = config.requestedLensPosition, focusLockSupported {
+            let lensPosition = Float(CameraParameterControllerHelpers.finiteClamp(
+                requestedLens,
+                min: 0,
+                max: 1,
+                fallback: Double(device.lensPosition)
+            ))
+            device.setFocusModeLocked(lensPosition: lensPosition, completionHandler: nil)
+            warnings.append("focus_lock_pending_confirmation")
         }
 
-        device.videoZoomFactor = CGFloat(clamp(config.zoomFactor, min: Double(device.minAvailableVideoZoomFactor), max: Double(device.maxAvailableVideoZoomFactor)))
+        device.videoZoomFactor = CGFloat(CameraParameterControllerHelpers.finiteClamp(
+            config.zoomFactor,
+            min: Double(device.minAvailableVideoZoomFactor),
+            max: Double(device.maxAvailableVideoZoomFactor),
+            fallback: Double(device.videoZoomFactor)
+        ))
 
+        let whiteBalance = whiteBalanceTemperatureAndTint(from: device)
         let record = CameraParamRecord.initial(
             tSeconds: elapsedSeconds,
             requestedISO: requestedISO,
-            appliedISO: appliedISO,
+            appliedISO: Double(device.iso),
             requestedExposureDurationSeconds: requestedExposure,
-            appliedExposureDurationSeconds: appliedExposure,
-            whiteBalanceTemperature: config.requestedWhiteBalanceTemperature ?? 0,
-            whiteBalanceTint: config.requestedWhiteBalanceTint ?? 0,
+            appliedExposureDurationSeconds: CMTimeGetSeconds(device.exposureDuration),
+            whiteBalanceTemperature: whiteBalance.temperature,
+            whiteBalanceTint: whiteBalance.tint,
             lensPosition: Double(device.lensPosition),
             zoomFactor: Double(device.videoZoomFactor),
             focusMode: device.focusMode == .locked ? "locked" : "\(device.focusMode.rawValue)",
@@ -1598,19 +1660,60 @@ final class CameraParameterController {
     }
 
     func snapshot(from device: AVCaptureDevice, elapsedSeconds: Double) -> CameraParamRecord {
-        CameraParamRecord.snapshot(
+        let whiteBalance = whiteBalanceTemperatureAndTint(from: device)
+
+        return CameraParamRecord.snapshot(
             tSeconds: elapsedSeconds,
             appliedISO: Double(device.iso),
             appliedExposureDurationSeconds: CMTimeGetSeconds(device.exposureDuration),
-            whiteBalanceTemperature: 0,
-            whiteBalanceTint: 0,
+            whiteBalanceTemperature: whiteBalance.temperature,
+            whiteBalanceTint: whiteBalance.tint,
             lensPosition: Double(device.lensPosition),
             zoomFactor: Double(device.videoZoomFactor)
         )
     }
 
-    private func clamp(_ value: Double, min: Double, max: Double) -> Double {
-        Swift.max(min, Swift.min(max, value))
+    private func applyWhiteBalanceLockIfPossible(to device: AVCaptureDevice, config: CaptureConfig, warnings: inout [String]) {
+        if let temperature = config.requestedWhiteBalanceTemperature,
+           let tint = config.requestedWhiteBalanceTint {
+            let values = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(
+                temperature: Float(temperature),
+                tint: Float(tint)
+            )
+            let gains = normalizedWhiteBalanceGains(
+                device.deviceWhiteBalanceGains(for: values),
+                maxGain: device.maxWhiteBalanceGain
+            )
+            device.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+        } else {
+            device.setWhiteBalanceModeLocked(with: device.deviceWhiteBalanceGains, completionHandler: nil)
+        }
+        warnings.append("white_balance_pending_confirmation")
+    }
+
+    private func normalizedWhiteBalanceGains(
+        _ gains: AVCaptureDevice.WhiteBalanceGains,
+        maxGain: Float
+    ) -> AVCaptureDevice.WhiteBalanceGains {
+        let safeMaxGain = maxGain.isFinite && maxGain >= 1 ? maxGain : 1
+
+        func normalized(_ gain: Float) -> Float {
+            guard gain.isFinite else { return 1 }
+            return Swift.max(1, Swift.min(safeMaxGain, gain))
+        }
+
+        return AVCaptureDevice.WhiteBalanceGains(
+            redGain: normalized(gains.redGain),
+            greenGain: normalized(gains.greenGain),
+            blueGain: normalized(gains.blueGain)
+        )
+    }
+
+    private func whiteBalanceTemperatureAndTint(from device: AVCaptureDevice) -> (temperature: Double, tint: Double) {
+        let gains = normalizedWhiteBalanceGains(device.deviceWhiteBalanceGains, maxGain: device.maxWhiteBalanceGain)
+        let values = device.temperatureAndTintValues(for: gains)
+
+        return (Double(values.temperature), Double(values.tint))
     }
 }
 ```
@@ -1623,13 +1726,51 @@ Create `RigCapture/Capture/VideoFileWriter.swift` with:
 import AVFoundation
 import Foundation
 
+enum VideoFileWriterError: Error, Equatable {
+    case alreadyActive
+    case notStarted
+    case cannotAddVideoInput
+    case startWritingFailed(String?)
+    case writerFailed(String?)
+    case writerCancelled
+    case appendFailed(String?)
+    case finishAlreadyInProgress
+}
+
+extension VideoFileWriterError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .alreadyActive:
+            return "Video writer is already active."
+        case .notStarted:
+            return "Video writer has not been started."
+        case .cannotAddVideoInput:
+            return "Cannot add video input to asset writer."
+        case .startWritingFailed(let reason):
+            return "Failed to start video writing: \(reason ?? "unknown reason")."
+        case .writerFailed(let reason):
+            return "Video writer failed: \(reason ?? "unknown reason")."
+        case .writerCancelled:
+            return "Video writer was cancelled."
+        case .appendFailed(let reason):
+            return "Failed to append video sample: \(reason ?? "unknown reason")."
+        case .finishAlreadyInProgress:
+            return "Video writer finish is already in progress."
+        }
+    }
+}
+
 final class VideoFileWriter {
     private var assetWriter: AVAssetWriter?
     private var videoInput: AVAssetWriterInput?
-    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var didStartSession = false
+    private var isFinishing = false
 
     func start(url: URL, width: Int, height: Int) throws {
+        guard assetWriter == nil else {
+            throw VideoFileWriterError.alreadyActive
+        }
+
         if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
@@ -1644,28 +1785,51 @@ final class VideoFileWriter {
         input.expectsMediaDataInRealTime = true
 
         guard writer.canAdd(input) else {
-            throw NSError(domain: "VideoFileWriter", code: 1, userInfo: [NSLocalizedDescriptionKey: "cannot add video input"])
+            throw VideoFileWriterError.cannotAddVideoInput
         }
 
         writer.add(input)
-        self.assetWriter = writer
-        self.videoInput = input
-        self.adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
-        self.didStartSession = false
+        assetWriter = writer
+        videoInput = input
+        didStartSession = false
+        isFinishing = false
     }
 
     func append(sampleBuffer: CMSampleBuffer) throws {
-        guard let writer = assetWriter, let input = videoInput, writer.status != .failed else { return }
+        guard let writer = assetWriter, let input = videoInput else {
+            throw VideoFileWriterError.notStarted
+        }
+
+        switch writer.status {
+        case .unknown, .writing:
+            break
+        case .failed:
+            throw VideoFileWriterError.writerFailed(writer.error?.localizedDescription)
+        case .cancelled:
+            throw VideoFileWriterError.writerCancelled
+        case .completed:
+            throw VideoFileWriterError.appendFailed("writer already completed")
+        @unknown default:
+            throw VideoFileWriterError.appendFailed("unknown writer status")
+        }
+
         let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
 
         if writer.status == .unknown {
-            writer.startWriting()
+            guard writer.startWriting() else {
+                throw VideoFileWriterError.startWritingFailed(writer.error?.localizedDescription)
+            }
             writer.startSession(atSourceTime: presentationTime)
             didStartSession = true
         }
 
         guard didStartSession, input.isReadyForMoreMediaData else { return }
-        input.append(sampleBuffer)
+        guard input.append(sampleBuffer) else {
+            if writer.status == .failed {
+                throw VideoFileWriterError.writerFailed(writer.error?.localizedDescription)
+            }
+            throw VideoFileWriterError.appendFailed(writer.error?.localizedDescription)
+        }
     }
 
     func finish(completion: @escaping (Result<Void, Error>) -> Void) {
@@ -1673,14 +1837,45 @@ final class VideoFileWriter {
             completion(.success(()))
             return
         }
-        input.markAsFinished()
-        writer.finishWriting {
-            if writer.status == .completed {
-                completion(.success(()))
-            } else {
-                completion(.failure(writer.error ?? VideoFileWriterError.writerFailed(nil)))
-            }
+
+        guard !isFinishing else {
+            completion(.failure(VideoFileWriterError.finishAlreadyInProgress))
+            return
         }
+
+        isFinishing = true
+        input.markAsFinished()
+
+        if writer.status == .unknown {
+            writer.cancelWriting()
+            clearState()
+            completion(.success(()))
+            return
+        }
+
+        writer.finishWriting {
+            let result: Result<Void, Error>
+            switch writer.status {
+            case .completed:
+                result = .success(())
+            case .failed:
+                result = .failure(VideoFileWriterError.writerFailed(writer.error?.localizedDescription))
+            case .cancelled:
+                result = .failure(VideoFileWriterError.writerCancelled)
+            default:
+                result = .failure(VideoFileWriterError.appendFailed(writer.error?.localizedDescription))
+            }
+
+            self.clearState()
+            completion(result)
+        }
+    }
+
+    private func clearState() {
+        assetWriter = nil
+        videoInput = nil
+        didStartSession = false
+        isFinishing = false
     }
 }
 ```
