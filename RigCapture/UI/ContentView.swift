@@ -1,9 +1,11 @@
 import SwiftUI
+import AVFoundation
 
 struct ContentView: View {
     @State private var capabilities: DeviceCapabilities?
     @State private var selection: CaptureFormatSelection?
     @State private var freeDiskBytes: Int64?
+    @State private var permissionStatus = PermissionStatus.current(motionAvailable: nil)
 
     private let scanner = DeviceCapabilityScanner()
     private let selector = CaptureFormatSelector()
@@ -18,6 +20,8 @@ struct ContentView: View {
                     freeDiskBytes: freeDiskBytes,
                     minimumFreeBytes: diskSpaceMonitor.minimumFreeBytes
                 )
+
+                PermissionStatusView(status: permissionStatus)
 
                 CaptureConfigView(selection: selection)
 
@@ -73,6 +77,7 @@ struct ContentView: View {
         capabilities = scannedCapabilities
         selection = selector.selectBestFormat(from: scannedCapabilities.formats)
         freeDiskBytes = diskSpaceMonitor.freeBytes()
+        permissionStatus = PermissionStatus.current(motionAvailable: scannedCapabilities.motionAvailable)
     }
 }
 
