@@ -1521,6 +1521,13 @@ git commit -m "feat: show device capture readiness"
 - Create: `RigCapture/Capture/CameraParameterController.swift`
 - Create: `RigCapture/Capture/VideoFileWriter.swift`
 
+Review-corrected requirements for this task:
+
+- `CameraParameterController` must record actual device state after camera API calls, not requested or merely clamped intent. Custom exposure, focus, and white-balance operations that complete asynchronously should add explicit pending-confirmation warnings. If custom exposure is unsupported, record the device's current ISO/exposure as applied.
+- Requested white-balance temperature/tint must be converted to device gains, clamped to valid gain ranges, applied with locked white balance when supported, and snapshots must read actual temperature/tint from current device gains.
+- `VideoFileWriter.append(sampleBuffer:)` must be throwing so writer failures, failed `startWriting()`, and failed appends are observable by recording orchestration. `finish` must report `Result<Void, Error>` and clear writer state after completion.
+- Clamp helper logic must reject non-finite values and invalid ranges.
+
 - [ ] **Step 1: Implement CameraParameterController**
 
 Create `RigCapture/Capture/CameraParameterController.swift` with:
@@ -1647,7 +1654,7 @@ final class VideoFileWriter {
         self.didStartSession = false
     }
 
-    func append(sampleBuffer: CMSampleBuffer) {
+    func append(sampleBuffer: CMSampleBuffer) throws {
         guard let writer = assetWriter, let input = videoInput, writer.status != .failed else { return }
         let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
 
@@ -1661,14 +1668,18 @@ final class VideoFileWriter {
         input.append(sampleBuffer)
     }
 
-    func finish(completion: @escaping () -> Void) {
+    func finish(completion: @escaping (Result<Void, Error>) -> Void) {
         guard let writer = assetWriter, let input = videoInput else {
-            completion()
+            completion(.success(()))
             return
         }
         input.markAsFinished()
         writer.finishWriting {
-            completion()
+            if writer.status == .completed {
+                completion(.success(()))
+            } else {
+                completion(.failure(writer.error ?? VideoFileWriterError.writerFailed(nil)))
+            }
         }
     }
 }
@@ -1894,9 +1905,14 @@ final class ManualCameraController: NSObject, ObservableObject {
             try? cameraParamWriter?.close()
         }
 
-        videoWriter.finish { [weak self] in
+        videoWriter.finish { [weak self] result in
             Task { @MainActor in
-                self?.finishManifest()
+                switch result {
+                case .success:
+                    self?.finishManifest()
+                case .failure(let error):
+                    self?.state = .failed(component: "video", message: error.localizedDescription)
+                }
             }
         }
     }
@@ -1999,7 +2015,13 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
         }
 
-        videoWriter.append(sampleBuffer: sampleBuffer)
+        do {
+            try videoWriter.append(sampleBuffer: sampleBuffer)
+        } catch {
+            DispatchQueue.main.async { [weak self] in
+                self?.state = .failed(component: "video", message: error.localizedDescription)
+            }
+        }
     }
 }
 ```

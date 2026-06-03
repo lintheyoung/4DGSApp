@@ -1,6 +1,16 @@
 import AVFoundation
 import Foundation
 
+enum CameraParameterControllerHelpers {
+    static func finiteClamp(_ value: Double, min minimum: Double, max maximum: Double, fallback: Double) -> Double {
+        guard value.isFinite, minimum.isFinite, maximum.isFinite, fallback.isFinite, minimum <= maximum else {
+            return fallback
+        }
+
+        return Swift.max(minimum, Swift.min(maximum, value))
+    }
+}
+
 final class CameraParameterController {
     struct AppliedParameters {
         let record: CameraParamRecord
@@ -13,65 +23,78 @@ final class CameraParameterController {
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
 
-        if device.isFocusModeSupported(.locked) {
+        let focusLockSupported = device.isFocusModeSupported(.locked)
+        if focusLockSupported {
             device.focusMode = .locked
         } else {
             warnings.append("focus_lock_unavailable")
         }
 
-        if device.isWhiteBalanceModeSupported(.locked) {
-            device.whiteBalanceMode = .locked
+        let whiteBalanceLockSupported = device.isWhiteBalanceModeSupported(.locked)
+        if whiteBalanceLockSupported {
+            applyWhiteBalanceLockIfPossible(to: device, config: config, warnings: &warnings)
         } else {
             warnings.append("white_balance_lock_unavailable")
         }
 
         let requestedISO = config.requestedISO
-        let appliedISO = clamp(
+        let targetISO = CameraParameterControllerHelpers.finiteClamp(
             requestedISO ?? Double(device.iso),
             min: Double(device.activeFormat.minISO),
-            max: Double(device.activeFormat.maxISO)
+            max: Double(device.activeFormat.maxISO),
+            fallback: Double(device.iso)
         )
 
         let requestedExposure = config.requestedExposureDurationSeconds
         let currentExposure = CMTimeGetSeconds(device.exposureDuration)
         let requestedExposureSeconds = requestedExposure ?? currentExposure
-        let appliedExposure = clamp(
+        let targetExposure = CameraParameterControllerHelpers.finiteClamp(
             requestedExposureSeconds,
             min: CMTimeGetSeconds(device.activeFormat.minExposureDuration),
-            max: CMTimeGetSeconds(device.activeFormat.maxExposureDuration)
+            max: CMTimeGetSeconds(device.activeFormat.maxExposureDuration),
+            fallback: currentExposure
         )
 
         if device.isExposureModeSupported(.custom) {
-            let exposureDuration = CMTime(seconds: appliedExposure, preferredTimescale: 1_000_000_000)
-            device.setExposureModeCustom(duration: exposureDuration, iso: Float(appliedISO), completionHandler: nil)
+            let exposureDuration = CMTime(seconds: targetExposure, preferredTimescale: 1_000_000_000)
+            device.setExposureModeCustom(duration: exposureDuration, iso: Float(targetISO), completionHandler: nil)
+            warnings.append("custom_exposure_pending_confirmation")
         } else {
             warnings.append("custom_exposure_unavailable")
         }
 
         if let requestedLensPosition = config.requestedLensPosition {
-            if device.isFocusModeSupported(.locked) {
-                let lensPosition = Float(clamp(requestedLensPosition, min: 0, max: 1))
+            if focusLockSupported {
+                let lensPosition = Float(CameraParameterControllerHelpers.finiteClamp(
+                    requestedLensPosition,
+                    min: 0,
+                    max: 1,
+                    fallback: Double(device.lensPosition)
+                ))
                 device.setFocusModeLocked(lensPosition: lensPosition, completionHandler: nil)
+                warnings.append("focus_lock_pending_confirmation")
             } else if !warnings.contains("focus_lock_unavailable") {
                 warnings.append("focus_lock_unavailable")
             }
         }
 
-        let zoomFactor = clamp(
+        let zoomFactor = CameraParameterControllerHelpers.finiteClamp(
             config.zoomFactor,
             min: Double(device.minAvailableVideoZoomFactor),
-            max: Double(device.maxAvailableVideoZoomFactor)
+            max: Double(device.maxAvailableVideoZoomFactor),
+            fallback: Double(device.videoZoomFactor)
         )
         device.videoZoomFactor = CGFloat(zoomFactor)
 
+        let whiteBalance = whiteBalanceTemperatureAndTint(from: device)
         let record = CameraParamRecord.initial(
             tSeconds: elapsedSeconds,
             requestedISO: requestedISO,
-            appliedISO: appliedISO,
+            appliedISO: Double(device.iso),
             requestedExposureDurationSeconds: requestedExposure,
-            appliedExposureDurationSeconds: appliedExposure,
-            whiteBalanceTemperature: config.requestedWhiteBalanceTemperature ?? 0,
-            whiteBalanceTint: config.requestedWhiteBalanceTint ?? 0,
+            appliedExposureDurationSeconds: CMTimeGetSeconds(device.exposureDuration),
+            whiteBalanceTemperature: whiteBalance.temperature,
+            whiteBalanceTint: whiteBalance.tint,
             lensPosition: Double(device.lensPosition),
             zoomFactor: Double(device.videoZoomFactor),
             focusMode: modeName(device.focusMode, lockedName: "locked"),
@@ -83,19 +106,67 @@ final class CameraParameterController {
     }
 
     func snapshot(from device: AVCaptureDevice, elapsedSeconds: Double) -> CameraParamRecord {
-        CameraParamRecord.snapshot(
+        let whiteBalance = whiteBalanceTemperatureAndTint(from: device)
+
+        return CameraParamRecord.snapshot(
             tSeconds: elapsedSeconds,
             appliedISO: Double(device.iso),
             appliedExposureDurationSeconds: CMTimeGetSeconds(device.exposureDuration),
-            whiteBalanceTemperature: 0,
-            whiteBalanceTint: 0,
+            whiteBalanceTemperature: whiteBalance.temperature,
+            whiteBalanceTint: whiteBalance.tint,
             lensPosition: Double(device.lensPosition),
             zoomFactor: Double(device.videoZoomFactor)
         )
     }
 
-    private func clamp(_ value: Double, min minimum: Double, max maximum: Double) -> Double {
-        Swift.max(minimum, Swift.min(maximum, value))
+    private func applyWhiteBalanceLockIfPossible(
+        to device: AVCaptureDevice,
+        config: CaptureConfig,
+        warnings: inout [String]
+    ) {
+        if let temperature = config.requestedWhiteBalanceTemperature,
+           let tint = config.requestedWhiteBalanceTint {
+            let requestedValues = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(
+                temperature: Float(temperature),
+                tint: Float(tint)
+            )
+            let requestedGains = device.deviceWhiteBalanceGains(for: requestedValues)
+            let clampedGains = normalizedWhiteBalanceGains(requestedGains, maxGain: device.maxWhiteBalanceGain)
+            device.setWhiteBalanceModeLocked(with: clampedGains, completionHandler: nil)
+            warnings.append("white_balance_pending_confirmation")
+        } else {
+            device.setWhiteBalanceModeLocked(with: device.deviceWhiteBalanceGains, completionHandler: nil)
+            warnings.append("white_balance_pending_confirmation")
+        }
+    }
+
+    private func normalizedWhiteBalanceGains(
+        _ gains: AVCaptureDevice.WhiteBalanceGains,
+        maxGain: Float
+    ) -> AVCaptureDevice.WhiteBalanceGains {
+        let fallbackGain: Float = 1
+        let safeMaxGain = maxGain.isFinite && maxGain >= fallbackGain ? maxGain : fallbackGain
+
+        return AVCaptureDevice.WhiteBalanceGains(
+            redGain: normalizedWhiteBalanceGain(gains.redGain, maxGain: safeMaxGain),
+            greenGain: normalizedWhiteBalanceGain(gains.greenGain, maxGain: safeMaxGain),
+            blueGain: normalizedWhiteBalanceGain(gains.blueGain, maxGain: safeMaxGain)
+        )
+    }
+
+    private func normalizedWhiteBalanceGain(_ gain: Float, maxGain: Float) -> Float {
+        guard gain.isFinite else { return 1 }
+        return Swift.max(1, Swift.min(maxGain, gain))
+    }
+
+    private func whiteBalanceTemperatureAndTint(from device: AVCaptureDevice) -> (temperature: Double, tint: Double) {
+        let gains = normalizedWhiteBalanceGains(
+            device.deviceWhiteBalanceGains,
+            maxGain: device.maxWhiteBalanceGain
+        )
+        let values = device.temperatureAndTintValues(for: gains)
+
+        return (Double(values.temperature), Double(values.tint))
     }
 
     private func modeName(_ mode: AVCaptureDevice.FocusMode, lockedName: String) -> String {

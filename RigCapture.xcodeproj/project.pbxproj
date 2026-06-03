@@ -35,6 +35,7 @@
 		DF2B9EB22FC7397C02C96E16 /* RigCaptureApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FDA06A6F59615A39FDCC716 /* RigCaptureApp.swift */; };
 		E0E7C8C88CFA731336644AEF /* IMURecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AF85E70A6C1756DADA99E38 /* IMURecord.swift */; };
 		F436EFC6E1F089BE60FB6BCE /* VideoFileWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17337B3622747377EB352426 /* VideoFileWriter.swift */; };
+		F823C0A69E5FD43794348285 /* CameraParameterControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 903AEDC6178BEC2990146B52 /* CameraParameterControllerTests.swift */; };
 		FF652549A1821C83108637AF /* SessionManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F47CEB6F24D0080B8AD2F59 /* SessionManifest.swift */; };
 /* End PBXBuildFile section */
 
@@ -70,6 +71,7 @@
 		891335F9E13F6568B260B6C4 /* CameraParameterRecordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParameterRecordTests.swift; sourceTree = "<group>"; };
 		89F05F22150A8A2D4E88ABAA /* DiskSpaceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskSpaceMonitor.swift; sourceTree = "<group>"; };
 		8FD12A2519843ECABE3AFB3C /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		903AEDC6178BEC2990146B52 /* CameraParameterControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParameterControllerTests.swift; sourceTree = "<group>"; };
 		914BF936C1383BAF45AB2BF7 /* DeviceStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStatusView.swift; sourceTree = "<group>"; };
 		977367C528AE63FDA3AD8776 /* RigCapture.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = RigCapture.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9757658883C74A8EEEF112A /* DeviceCapabilityScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCapabilityScanner.swift; sourceTree = "<group>"; };
@@ -176,6 +178,7 @@
 		FF4BD66906A882CDE217886E /* RigCaptureTests */ = {
 			isa = PBXGroup;
 			children = (
+				903AEDC6178BEC2990146B52 /* CameraParameterControllerTests.swift */,
 				891335F9E13F6568B260B6C4 /* CameraParameterRecordTests.swift */,
 				3B476BCA5F2CE56CE6DC1EBC /* CaptureFormatSelectorTests.swift */,
 				E975C13119EFF9CCFA848A46 /* DiskSpaceMonitorTests.swift */,
@@ -260,6 +263,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F823C0A69E5FD43794348285 /* CameraParameterControllerTests.swift in Sources */,
 				59009A6BB50567CF025291A1 /* CameraParameterRecordTests.swift in Sources */,
 				68A05188BF9D06010E2176C8 /* CaptureFormatSelectorTests.swift in Sources */,
 				9D386F7DDB6DCBB95D2B3AE0 /* DiskSpaceMonitorTests.swift in Sources */,
