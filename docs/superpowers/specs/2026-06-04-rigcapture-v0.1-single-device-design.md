@@ -53,6 +53,20 @@ The app is split into three areas:
 
 The capture path must be lightweight. The video sample-buffer callback records timestamps, increments frame IDs, passes buffers to the video writer, and avoids image processing, synchronization work, network operations, or heavy file writes.
 
+## Default Capture Policy
+
+The default v0.1 preset targets high-fps reliability before image resolution:
+
+- Preferred camera: rear wide camera.
+- Preferred format: at least 1920x1080 at 120fps.
+- Fallback format: 3840x2160 at 60fps when no stable 120fps format is available.
+- Exposure preset: custom exposure duration near 1/240s for 120fps, clamped to the device-supported range.
+- IMU target rate: 200Hz when available, otherwise the highest stable available rate.
+- Camera parameter snapshot rate: 1Hz.
+- Minimum free space before recording: 5GB.
+
+If the selected device cannot meet these defaults, the app records the applied fallback and the reason in `session.json`.
+
 ## Proposed File Structure
 
 ```text
@@ -107,7 +121,7 @@ Enumerates rear camera devices, lens types, formats, resolutions, supported fram
 
 Chooses the recommended format from scanned capabilities. The selection priority is:
 
-1. A stable 120fps-capable format with adequate resolution.
+1. A stable 120fps-capable format at 1920x1080 or higher.
 2. 4K60 when 120fps is unavailable or unsuitable.
 3. The highest usable fallback format on the current device.
 
@@ -327,10 +341,10 @@ The v0.1 UI should be functional and legible. Visual polish is secondary to capt
 ### 4. High-Fps Stability Test
 
 - On a device that supports it, record 1080p120 for 60 seconds.
-- `frames.jsonl` is close to 7200 lines.
-- Frame intervals are close to 8.33 ms.
-- There are no long continuous dropped-frame spans.
-- IMU samples are close to the configured sample rate.
+- `frames.jsonl` contains at least 99% of the expected frames for the selected duration and fps.
+- Median frame interval is within 5% of the target interval.
+- No continuous dropped-frame span exceeds 250 ms.
+- IMU sample count is at least 90% of the configured target rate over the recording duration.
 - `audio.m4a` exists and contains recorded audio.
 
 ### 5. Mac Session Checker Test
