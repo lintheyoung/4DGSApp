@@ -1,0 +1,484 @@
+import AVFoundation
+import CoreMedia
+import Foundation
+import QuartzCore
+
+final class ManualCameraController: NSObject, ObservableObject {
+    @Published private(set) var state: RecordingState = .idle
+    @Published private(set) var frameCount = 0
+    @Published private(set) var droppedFrameEstimate = 0
+
+    private let session = AVCaptureSession()
+    private let output = AVCaptureVideoDataOutput()
+    private let videoQueue = DispatchQueue(label: "com.rigcapture.manual-camera.video")
+    private let metadataQueue = DispatchQueue(label: "com.rigcapture.manual-camera.metadata")
+    private let sessionManager = SessionManager()
+    private let scanner = DeviceCapabilityScanner()
+    private let parameterController = CameraParameterController()
+    private let videoWriter = VideoFileWriter()
+    private let motionLogger = MotionLogger()
+    private let audioRecorder = AudioRecorder()
+    private let encoder: JSONEncoder
+
+    private var frameWriter: JSONLWriter?
+    private var cameraParamWriter: JSONLWriter?
+    private var activeDevice: AVCaptureDevice?
+    private var captureFiles: CaptureSessionFiles?
+    private var startedAt: Date?
+    private var lastPTSSeconds: Double?
+    private var targetFrameDuration = 1.0 / 30.0
+    private var cameraSnapshotTimer: Timer?
+    private var internalFrameCount = 0
+    private var internalDroppedFrameEstimate = 0
+    private var finalizingFailure: (component: String, message: String)?
+    private var didBeginStopping = false
+    private var didRequestFailureStop = false
+
+    override init() {
+        encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        super.init()
+    }
+
+    @MainActor
+    func start(config: CaptureConfig, selectionReason: String) async {
+        guard canStartFromCurrentState else { return }
+
+        state = .preparing
+        resetPublishedCounts()
+
+        do {
+            let capabilities = scanner.scan()
+            guard let device = try configureSession(config: config) else {
+                state = .failed(component: "video", message: "No usable camera device")
+                return
+            }
+
+            let files = try sessionManager.createSession(
+                deviceLabel: "iphone_00",
+                selectedFormat: config.selectedFormat,
+                targetFPS: config.targetFPS,
+                selectionReason: selectionReason
+            )
+            captureFiles = files
+            activeDevice = device
+
+            try writeDeviceCapabilities(capabilities, to: files.deviceCapabilitiesURL)
+            frameWriter = try JSONLWriter(url: files.framesURL)
+            cameraParamWriter = try JSONLWriter(url: files.cameraParamsURL)
+            try videoWriter.start(url: files.videoURL, width: config.selectedFormat.width, height: config.selectedFormat.height)
+            try motionLogger.start(url: files.imuURL)
+            try audioRecorder.start(url: files.audioURL)
+
+            let applied = try parameterController.applyParameters(to: device, config: config, elapsedSeconds: 0)
+            try appendCameraParam(applied.record)
+
+            var manifest = files.manifest
+            manifest.warnings.append(contentsOf: applied.warnings)
+            try sessionManager.writeManifest(manifest, to: files.manifestURL)
+            captureFiles?.manifest = manifest
+
+            startedAt = Date()
+            targetFrameDuration = 1.0 / max(config.targetFPS, 1)
+            session.startRunning()
+            state = .recording(startedAt: startedAt ?? Date())
+            startCameraSnapshotTimer()
+        } catch {
+            await failDuringStart(error)
+        }
+    }
+
+    @MainActor
+    func stop() {
+        guard !didBeginStopping else { return }
+        didBeginStopping = true
+
+        if case .recording = state {
+            state = .stopping
+        } else if case .preparing = state {
+            state = .stopping
+        }
+
+        cameraSnapshotTimer?.invalidate()
+        cameraSnapshotTimer = nil
+        session.stopRunning()
+
+        var stopWarnings: [String] = []
+        do {
+            try motionLogger.stop()
+        } catch {
+            let message = "motion_stop_failed: \(error.localizedDescription)"
+            stopWarnings.append(message)
+            if finalizingFailure == nil {
+                finalizingFailure = ("motion", error.localizedDescription)
+            }
+        }
+
+        audioRecorder.stop()
+        closeJSONLWriters(into: &stopWarnings)
+
+        videoWriter.finish { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                switch result {
+                case .success:
+                    self.finishManifest(extraWarnings: stopWarnings)
+                case .failure(let error):
+                    var warnings = stopWarnings
+                    warnings.append("video_finish_failed: \(error.localizedDescription)")
+                    if self.finalizingFailure == nil {
+                        self.finalizingFailure = ("video", error.localizedDescription)
+                    }
+                    self.finishManifest(extraWarnings: warnings)
+                }
+            }
+        }
+    }
+
+    private var canStartFromCurrentState: Bool {
+        switch state {
+        case .idle, .completed, .failed:
+            return true
+        case .preparing, .recording, .stopping:
+            return false
+        }
+    }
+
+    @MainActor
+    private func resetPublishedCounts() {
+        frameCount = 0
+        droppedFrameEstimate = 0
+        internalFrameCount = 0
+        internalDroppedFrameEstimate = 0
+        lastPTSSeconds = nil
+        startedAt = nil
+        finalizingFailure = nil
+        didBeginStopping = false
+        didRequestFailureStop = false
+    }
+
+    @MainActor
+    private func failDuringStart(_ error: Error) async {
+        finalizingFailure = ("recording", error.localizedDescription)
+        var warnings: [String] = ["start_failed: \(error.localizedDescription)"]
+        session.stopRunning()
+        do {
+            try motionLogger.stop()
+        } catch {
+            warnings.append("motion_stop_failed: \(error.localizedDescription)")
+        }
+        audioRecorder.stop()
+        closeJSONLWriters(into: &warnings)
+
+        videoWriter.finish { [weak self] result in
+            Task { @MainActor in
+                var finalWarnings = warnings
+                if case .failure(let error) = result {
+                    finalWarnings.append("video_finish_failed: \(error.localizedDescription)")
+                }
+                self?.finishManifest(extraWarnings: finalWarnings)
+            }
+        }
+    }
+
+    private func configureSession(config: CaptureConfig) throws -> AVCaptureDevice? {
+        session.beginConfiguration()
+        session.sessionPreset = .inputPriority
+        session.inputs.forEach { session.removeInput($0) }
+        session.outputs.forEach { session.removeOutput($0) }
+        defer { session.commitConfiguration() }
+
+        guard let device = selectedDevice(for: config.selectedFormat) else {
+            return nil
+        }
+
+        try device.lockForConfiguration()
+        if let format = selectedFormat(on: device, option: config.selectedFormat, targetFPS: config.targetFPS) {
+            device.activeFormat = format
+            let duration = CMTime(seconds: 1.0 / max(config.targetFPS, 1), preferredTimescale: 1_000_000)
+            device.activeVideoMinFrameDuration = duration
+            device.activeVideoMaxFrameDuration = duration
+        }
+        device.unlockForConfiguration()
+
+        let input = try AVCaptureDeviceInput(device: device)
+        guard session.canAddInput(input) else {
+            return nil
+        }
+        session.addInput(input)
+
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(self, queue: videoQueue)
+        guard session.canAddOutput(output) else {
+            return nil
+        }
+        session.addOutput(output)
+
+        return device
+    }
+
+    private func selectedDevice(for option: CaptureFormatOption) -> AVCaptureDevice? {
+        let discovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera],
+            mediaType: .video,
+            position: .back
+        )
+
+        if let uniqueID = option.deviceUniqueID,
+           let exactDevice = discovery.devices.first(where: { $0.uniqueID == uniqueID }) {
+            return exactDevice
+        }
+
+        let matchingLens = discovery.devices.first { device in
+            lensName(device.deviceType) == option.lens && cameraPositionName(device.position) == option.cameraPosition
+        }
+
+        return matchingLens ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+    }
+
+    private func selectedFormat(
+        on device: AVCaptureDevice,
+        option: CaptureFormatOption,
+        targetFPS: Double
+    ) -> AVCaptureDevice.Format? {
+        if let formatIndex = option.formatIndex,
+           device.formats.indices.contains(formatIndex) {
+            let format = device.formats[formatIndex]
+            if formatMatchesIdentity(format, option: option, targetFPS: targetFPS) {
+                return format
+            }
+        }
+
+        return device.formats.first { format in
+            formatMatchesDimensionsAndFPS(format, option: option, targetFPS: targetFPS)
+        }
+    }
+
+    private func formatMatchesIdentity(
+        _ format: AVCaptureDevice.Format,
+        option: CaptureFormatOption,
+        targetFPS: Double
+    ) -> Bool {
+        guard formatMatchesDimensionsAndFPS(format, option: option, targetFPS: targetFPS) else {
+            return false
+        }
+
+        guard let pixelFormat = option.pixelFormat else {
+            return true
+        }
+
+        return pixelFormatName(for: format) == pixelFormat
+    }
+
+    private func formatMatchesDimensionsAndFPS(
+        _ format: AVCaptureDevice.Format,
+        option: CaptureFormatOption,
+        targetFPS: Double
+    ) -> Bool {
+        let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        return Int(dimensions.width) == option.width &&
+            Int(dimensions.height) == option.height &&
+            format.videoSupportedFrameRateRanges.contains { range in
+                range.minFrameRate <= targetFPS && range.maxFrameRate >= targetFPS
+            }
+    }
+
+    private func startCameraSnapshotTimer() {
+        cameraSnapshotTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self, let activeDevice = self.activeDevice, let startedAt = self.startedAt else { return }
+            let elapsed = Date().timeIntervalSince(startedAt)
+            let record = self.parameterController.snapshot(from: activeDevice, elapsedSeconds: elapsed)
+            self.metadataQueue.async {
+                try? self.cameraParamWriter?.append(record)
+            }
+        }
+    }
+
+    private func appendCameraParam(_ record: CameraParamRecord) throws {
+        var appendError: Error?
+        metadataQueue.sync {
+            do {
+                try cameraParamWriter?.append(record)
+            } catch {
+                appendError = error
+            }
+        }
+        if let appendError {
+            throw appendError
+        }
+    }
+
+    private func closeJSONLWriters(into warnings: inout [String]) {
+        metadataQueue.sync {
+            do {
+                try frameWriter?.close()
+            } catch {
+                warnings.append("frames_close_failed: \(error.localizedDescription)")
+                if finalizingFailure == nil {
+                    finalizingFailure = ("frames", error.localizedDescription)
+                }
+            }
+
+            do {
+                try cameraParamWriter?.close()
+            } catch {
+                warnings.append("camera_params_close_failed: \(error.localizedDescription)")
+                if finalizingFailure == nil {
+                    finalizingFailure = ("camera_params", error.localizedDescription)
+                }
+            }
+
+            frameWriter = nil
+            cameraParamWriter = nil
+        }
+    }
+
+    @MainActor
+    private func requestFailureStop(component: String, message: String) {
+        guard !didRequestFailureStop else { return }
+        didRequestFailureStop = true
+        finalizingFailure = (component, message)
+        stop()
+    }
+
+    @MainActor
+    private func finishManifest(extraWarnings: [String]) {
+        guard var files = captureFiles else {
+            let failure = finalizingFailure ?? ("recording", "No session manifest was created")
+            state = .failed(component: failure.component, message: failure.message)
+            return
+        }
+
+        let now = Date()
+        let duration = startedAt.map { now.timeIntervalSince($0) } ?? 0
+        files.manifest.endedAtWallTime = ISO8601DateFormatter().string(from: now)
+        files.manifest.selectedFormat.actualFPSEstimate = duration > 0 ? Double(frameCount) / duration : nil
+        files.manifest.recordingStats = RecordingStats(
+            durationSeconds: duration,
+            frameCount: frameCount,
+            droppedFrameEstimate: droppedFrameEstimate,
+            imuSampleCount: motionLogger.sampleCount
+        )
+        files.manifest.warnings.append(contentsOf: extraWarnings)
+
+        if let failure = finalizingFailure {
+            files.manifest.status = "failed"
+            files.manifest.failedComponent = failure.component
+            files.manifest.warnings.append("failure: \(failure.message)")
+        } else {
+            files.manifest.status = "completed"
+        }
+
+        do {
+            try sessionManager.writeManifest(files.manifest, to: files.manifestURL)
+        } catch {
+            state = .failed(component: "manifest", message: error.localizedDescription)
+            return
+        }
+
+        captureFiles = files
+        if let failure = finalizingFailure {
+            state = .failed(component: failure.component, message: failure.message)
+        } else {
+            state = .completed(sessionURL: files.directoryURL)
+        }
+    }
+
+    private func writeDeviceCapabilities(_ capabilities: DeviceCapabilities, to url: URL) throws {
+        let data = try encoder.encode(capabilities)
+        try data.write(to: url, options: [.atomic])
+    }
+
+    private func pixelFormatName(for format: AVCaptureDevice.Format) -> String {
+        let subtype = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+        let bytes = [
+            UInt8((subtype >> 24) & 0xff),
+            UInt8((subtype >> 16) & 0xff),
+            UInt8((subtype >> 8) & 0xff),
+            UInt8(subtype & 0xff)
+        ]
+
+        return String(bytes: bytes, encoding: .macOSRoman) ?? "\(subtype)"
+    }
+
+    private func cameraPositionName(_ position: AVCaptureDevice.Position) -> String {
+        switch position {
+        case .back:
+            return "back"
+        case .front:
+            return "front"
+        case .unspecified:
+            return "unspecified"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private func lensName(_ deviceType: AVCaptureDevice.DeviceType) -> String {
+        switch deviceType {
+        case .builtInWideAngleCamera:
+            return "wide"
+        case .builtInUltraWideCamera:
+            return "ultra_wide"
+        case .builtInTelephotoCamera:
+            return "telephoto"
+        default:
+            return deviceType.rawValue
+        }
+    }
+}
+
+extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        do {
+            try videoWriter.append(sampleBuffer: sampleBuffer)
+        } catch {
+            DispatchQueue.main.async { [weak self] in
+                self?.requestFailureStop(component: "video", message: error.localizedDescription)
+            }
+            return
+        }
+
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let ptsSeconds = CMTimeGetSeconds(pts)
+        let duration = CMSampleBufferGetDuration(sampleBuffer)
+        let durationSeconds = duration.isValid ? CMTimeGetSeconds(duration) : 0
+
+        metadataQueue.async { [weak self] in
+            guard let self else { return }
+            let frameID = self.internalFrameCount
+            self.internalFrameCount += 1
+
+            if let lastPTSSeconds = self.lastPTSSeconds {
+                let interval = ptsSeconds - lastPTSSeconds
+                if interval > self.targetFrameDuration * 1.5 {
+                    self.internalDroppedFrameEstimate += max(1, Int(round(interval / self.targetFrameDuration)) - 1)
+                }
+            }
+            self.lastPTSSeconds = ptsSeconds
+
+            let record = FrameRecord(
+                frameID: frameID,
+                ptsSeconds: ptsSeconds,
+                hostTimeSeconds: CACurrentMediaTime(),
+                durationSeconds: durationSeconds
+            )
+
+            do {
+                try self.frameWriter?.append(record)
+            } catch {
+                DispatchQueue.main.async {
+                    self.requestFailureStop(component: "frames", message: error.localizedDescription)
+                }
+                return
+            }
+
+            let publishedFrameCount = self.internalFrameCount
+            let publishedDroppedEstimate = self.internalDroppedFrameEstimate
+            DispatchQueue.main.async {
+                self.frameCount = publishedFrameCount
+                self.droppedFrameEstimate = publishedDroppedEstimate
+            }
+        }
+    }
+}
