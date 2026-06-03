@@ -1001,30 +1001,47 @@ struct CaptureFormatSelector {
 
         if let highFPS = candidates
             .filter({ $0.maxFPS >= 120 && $0.width >= 1920 && $0.height >= 1080 })
-            .sorted(by: qualitySort)
+            .sorted(by: highFPSSort)
             .first {
             return CaptureFormatSelection(format: highFPS, targetFPS: 120, reason: "best_available_120fps_format")
         }
 
         if let fourK60 = candidates
             .filter({ $0.width >= 3840 && $0.height >= 2160 && $0.maxFPS >= 60 })
-            .sorted(by: qualitySort)
+            .sorted(by: throughputSort)
             .first {
             return CaptureFormatSelection(format: fourK60, targetFPS: 60, reason: "fallback_4k60_format")
         }
 
-        if let fallback = candidates.sorted(by: qualitySort).first {
+        if let fallback = candidates.sorted(by: throughputSort).first {
             return CaptureFormatSelection(format: fallback, targetFPS: min(60, fallback.maxFPS), reason: "fallback_highest_usable_format")
         }
 
         return nil
     }
 
-    private func qualitySort(_ lhs: CaptureFormatOption, _ rhs: CaptureFormatOption) -> Bool {
+    private func highFPSSort(_ lhs: CaptureFormatOption, _ rhs: CaptureFormatOption) -> Bool {
+        let lhsPixels = lhs.width * lhs.height
+        let rhsPixels = rhs.width * rhs.height
+        if lhsPixels != rhsPixels {
+            return lhsPixels > rhsPixels
+        }
         if lhs.maxFPS != rhs.maxFPS {
             return lhs.maxFPS > rhs.maxFPS
         }
-        return lhs.width * lhs.height > rhs.width * rhs.height
+        return lhs.id < rhs.id
+    }
+
+    private func throughputSort(_ lhs: CaptureFormatOption, _ rhs: CaptureFormatOption) -> Bool {
+        if lhs.maxFPS != rhs.maxFPS {
+            return lhs.maxFPS > rhs.maxFPS
+        }
+        let lhsPixels = lhs.width * lhs.height
+        let rhsPixels = rhs.width * rhs.height
+        if lhsPixels != rhsPixels {
+            return lhsPixels > rhsPixels
+        }
+        return lhs.id < rhs.id
     }
 }
 ```

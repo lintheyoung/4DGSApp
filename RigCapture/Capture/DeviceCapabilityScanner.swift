@@ -12,7 +12,7 @@ struct DeviceCapabilityScanner {
             systemVersion: UIDevice.current.systemVersion,
             formats: scanCameraFormats(),
             microphoneAvailable: AVCaptureDevice.default(for: .audio) != nil,
-            motionAvailable: motionManager.isDeviceMotionAvailable || motionManager.isAccelerometerAvailable || motionManager.isGyroAvailable,
+            motionAvailable: motionManager.isDeviceMotionAvailable,
             freeDiskBytes: availableDiskBytes()
         )
     }
@@ -31,11 +31,17 @@ struct DeviceCapabilityScanner {
         )
 
         return discovery.devices.flatMap { device in
-            device.formats.flatMap { format in
+            device.formats.enumerated().flatMap { formatIndex, format in
                 let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+                let pixelFormat = pixelFormatName(for: format)
 
-                return format.videoSupportedFrameRateRanges.map { range in
+                return format.videoSupportedFrameRateRanges.enumerated().map { rangeIndex, range in
                     CaptureFormatOption(
+                        deviceUniqueID: device.uniqueID,
+                        formatIndex: formatIndex,
+                        frameRateRangeIndex: rangeIndex,
+                        pixelFormat: pixelFormat,
+                        formatIdentifier: "\(device.uniqueID)-format-\(formatIndex)-range-\(rangeIndex)-\(pixelFormat)",
                         cameraPosition: cameraPositionName(device.position),
                         lens: lensName(device.deviceType),
                         width: Int(dimensions.width),
@@ -49,6 +55,18 @@ struct DeviceCapabilityScanner {
                 }
             }
         }
+    }
+
+    private func pixelFormatName(for format: AVCaptureDevice.Format) -> String {
+        let subtype = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+        let bytes = [
+            UInt8((subtype >> 24) & 0xff),
+            UInt8((subtype >> 16) & 0xff),
+            UInt8((subtype >> 8) & 0xff),
+            UInt8(subtype & 0xff)
+        ]
+
+        return String(bytes: bytes, encoding: .macOSRoman) ?? "\(subtype)"
     }
 
     private func cameraPositionName(_ position: AVCaptureDevice.Position) -> String {

@@ -38,15 +38,62 @@ final class CaptureFormatSelectorTests: XCTestCase {
         XCTAssertEqual(selection?.reason, "best_available_120fps_format")
     }
 
+    func testPrefersHigherResolutionBeforeSurplusFPSIn120FPSTier() {
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(width: 1920, height: 1080, maxFPS: 240),
+            format(width: 3840, height: 2160, maxFPS: 120)
+        ])
+
+        XCTAssertEqual(selection?.format.width, 3840)
+        XCTAssertEqual(selection?.format.height, 2160)
+        XCTAssertEqual(selection?.targetFPS, 120)
+        XCTAssertEqual(selection?.reason, "best_available_120fps_format")
+    }
+
+    func testFormatIdentityDistinguishesDuplicateSummaries() {
+        let first = format(
+            width: 1920,
+            height: 1080,
+            maxFPS: 120,
+            deviceUniqueID: "device-a",
+            formatIndex: 3,
+            frameRateRangeIndex: 1,
+            pixelFormat: "420f"
+        )
+        let second = format(
+            width: 1920,
+            height: 1080,
+            maxFPS: 120,
+            deviceUniqueID: "device-a",
+            formatIndex: 4,
+            frameRateRangeIndex: 1,
+            pixelFormat: "420f"
+        )
+
+        XCTAssertEqual(first.deviceUniqueID, "device-a")
+        XCTAssertEqual(first.formatIndex, 3)
+        XCTAssertEqual(first.frameRateRangeIndex, 1)
+        XCTAssertEqual(first.pixelFormat, "420f")
+        XCTAssertNotEqual(first.id, second.id)
+    }
+
     private func format(
         cameraPosition: String = "back",
         lens: String = "wide",
         width: Int,
         height: Int,
         minFPS: Double = 30,
-        maxFPS: Double
+        maxFPS: Double,
+        deviceUniqueID: String? = nil,
+        formatIndex: Int? = nil,
+        frameRateRangeIndex: Int? = nil,
+        pixelFormat: String? = nil
     ) -> CaptureFormatOption {
         CaptureFormatOption(
+            deviceUniqueID: deviceUniqueID,
+            formatIndex: formatIndex,
+            frameRateRangeIndex: frameRateRangeIndex,
+            pixelFormat: pixelFormat,
             cameraPosition: cameraPosition,
             lens: lens,
             width: width,

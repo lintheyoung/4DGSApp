@@ -11,7 +11,7 @@ struct CaptureFormatSelector {
         let backFormats = formats.filter { $0.cameraPosition == "back" }
         let candidates = backFormats.isEmpty ? formats : backFormats
 
-        if let format = bestFormat(from: candidates.filter({ $0.maxFPS >= 120 && $0.width >= 1920 && $0.height >= 1080 })) {
+        if let format = best120FPSFormat(from: candidates.filter({ $0.maxFPS >= 120 && $0.width >= 1920 && $0.height >= 1080 })) {
             return CaptureFormatSelection(
                 format: format,
                 targetFPS: 120,
@@ -44,7 +44,25 @@ struct CaptureFormatSelector {
                 return lhs.maxFPS > rhs.maxFPS
             }
 
-            return lhs.pixelCount > rhs.pixelCount
+            if lhs.pixelCount != rhs.pixelCount {
+                return lhs.pixelCount > rhs.pixelCount
+            }
+
+            return lhs.stableSortKey < rhs.stableSortKey
+        }.first
+    }
+
+    private func best120FPSFormat(from formats: [CaptureFormatOption]) -> CaptureFormatOption? {
+        formats.sorted { lhs, rhs in
+            if lhs.pixelCount != rhs.pixelCount {
+                return lhs.pixelCount > rhs.pixelCount
+            }
+
+            if lhs.maxFPS != rhs.maxFPS {
+                return lhs.maxFPS > rhs.maxFPS
+            }
+
+            return lhs.stableSortKey < rhs.stableSortKey
         }.first
     }
 }
@@ -52,5 +70,9 @@ struct CaptureFormatSelector {
 private extension CaptureFormatOption {
     var pixelCount: Int {
         width * height
+    }
+
+    var stableSortKey: String {
+        id
     }
 }
