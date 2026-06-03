@@ -1,0 +1,71 @@
+import XCTest
+@testable import RigCapture
+
+final class SessionManagerTests: XCTestCase {
+    func testCreateSessionBuildsRequiredPathsAndManifest() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = SessionManager(rootDirectory: root)
+        let format = CaptureFormatOption(
+            cameraPosition: "back",
+            lens: "wide",
+            width: 1920,
+            height: 1080,
+            minFPS: 30,
+            maxFPS: 120,
+            supportsCustomExposure: true,
+            supportsWhiteBalanceLock: true,
+            supportsFocusLock: true
+        )
+
+        let session = try manager.createSession(
+            deviceLabel: "iphone_00",
+            selectedFormat: format,
+            targetFPS: 120,
+            selectionReason: "best_available_120fps_format"
+        )
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: session.directoryURL.path))
+        XCTAssertTrue(session.manifest.sessionID.range(of: #"^session_\d{4}_\d{2}_\d{2}_\d{6}_[0-9a-f]{4}$"#, options: .regularExpression) != nil)
+        XCTAssertEqual(session.manifestURL.lastPathComponent, "session.json")
+        XCTAssertEqual(session.manifest.files.video, "video.mp4")
+        XCTAssertEqual(session.videoURL.lastPathComponent, "video.mp4")
+        XCTAssertEqual(session.manifest.files.frames, "frames.jsonl")
+        XCTAssertEqual(session.framesURL.lastPathComponent, "frames.jsonl")
+        XCTAssertEqual(session.manifest.files.cameraParams, "camera_params.jsonl")
+        XCTAssertEqual(session.cameraParamsURL.lastPathComponent, "camera_params.jsonl")
+        XCTAssertEqual(session.manifest.status, "recording")
+        XCTAssertEqual(session.manifest.captureMode, "manual_high_fps")
+        XCTAssertEqual(session.manifest.schemaVersion, 1)
+        XCTAssertEqual(session.manifest.appVersion, "0.1.0")
+        XCTAssertEqual(session.manifest.warnings, [])
+        XCTAssertEqual(session.manifest.recordingStats, RecordingStats(durationSeconds: 0, frameCount: 0, droppedFrameEstimate: 0, imuSampleCount: 0))
+    }
+
+    func testWriteManifestWritesPrettySortedJSONAtomically() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = SessionManager(rootDirectory: root)
+        let format = CaptureFormatOption(
+            cameraPosition: "back",
+            lens: "wide",
+            width: 1920,
+            height: 1080,
+            minFPS: 30,
+            maxFPS: 120,
+            supportsCustomExposure: true,
+            supportsWhiteBalanceLock: true,
+            supportsFocusLock: true
+        )
+        let session = try manager.createSession(
+            deviceLabel: "iphone_00",
+            selectedFormat: format,
+            targetFPS: 120,
+            selectionReason: "best_available_120fps_format"
+        )
+
+        try manager.writeManifest(session.manifest, to: session.manifestURL)
+
+        let contents = try String(contentsOf: session.manifestURL, encoding: .utf8)
+        XCTAssertTrue(contents.contains("\n"))
+        XCTAssertLessThan(contents.firstRange(of: "\"app_version\"")!.lowerBound, contents.firstRange(of: "\"capture_mode\"")!.lowerBound)
+    }
+}
