@@ -31,8 +31,10 @@
 		AA8C588C9BF4AC9B6005C78A /* CaptureConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 548E0A47163D1280EC759884 /* CaptureConfig.swift */; };
 		B0562975DFD7BC572CDBD792 /* SessionManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB03C519D368380816C7F492 /* SessionManagerTests.swift */; };
 		B199772A71FE7D368307718D /* DiskSpaceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F05F22150A8A2D4E88ABAA /* DiskSpaceMonitor.swift */; };
+		B5E006AB53D73300F9DCB4FA /* CameraParameterController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BC4DF432D7794F92799C79D /* CameraParameterController.swift */; };
 		DF2B9EB22FC7397C02C96E16 /* RigCaptureApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FDA06A6F59615A39FDCC716 /* RigCaptureApp.swift */; };
 		E0E7C8C88CFA731336644AEF /* IMURecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AF85E70A6C1756DADA99E38 /* IMURecord.swift */; };
+		F436EFC6E1F089BE60FB6BCE /* VideoFileWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17337B3622747377EB352426 /* VideoFileWriter.swift */; };
 		FF652549A1821C83108637AF /* SessionManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F47CEB6F24D0080B8AD2F59 /* SessionManifest.swift */; };
 /* End PBXBuildFile section */
 
@@ -50,6 +52,7 @@
 		05F1FE808966CEFBF624EAF0 /* JSONLWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONLWriterTests.swift; sourceTree = "<group>"; };
 		0F47CEB6F24D0080B8AD2F59 /* SessionManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionManifest.swift; sourceTree = "<group>"; };
 		16995A52E0C593E5F4A38201 /* PermissionStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStatusTests.swift; sourceTree = "<group>"; };
+		17337B3622747377EB352426 /* VideoFileWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFileWriter.swift; sourceTree = "<group>"; };
 		385650AF6CB820F51D253608 /* DeviceCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCapabilities.swift; sourceTree = "<group>"; };
 		3B476BCA5F2CE56CE6DC1EBC /* CaptureFormatSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureFormatSelectorTests.swift; sourceTree = "<group>"; };
 		3F01090434910B5E10B00437 /* SessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionManager.swift; sourceTree = "<group>"; };
@@ -60,6 +63,7 @@
 		548E0A47163D1280EC759884 /* CaptureConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureConfig.swift; sourceTree = "<group>"; };
 		566405E767920ECB9E7FEAA7 /* PermissionStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStatusView.swift; sourceTree = "<group>"; };
 		591BC171FC471EA1FB60D659 /* RecordingStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingStats.swift; sourceTree = "<group>"; };
+		5BC4DF432D7794F92799C79D /* CameraParameterController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParameterController.swift; sourceTree = "<group>"; };
 		601FAC9B3A9F4D99F35F6C19 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		7AF85E70A6C1756DADA99E38 /* IMURecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IMURecord.swift; sourceTree = "<group>"; };
 		7D070E852441C088F298EFB7 /* JSONLWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONLWriter.swift; sourceTree = "<group>"; };
@@ -161,8 +165,10 @@
 		FB91914E9584806DB147BF6A /* Capture */ = {
 			isa = PBXGroup;
 			children = (
+				5BC4DF432D7794F92799C79D /* CameraParameterController.swift */,
 				EDA00F92432DED4E092B0028 /* CaptureFormatSelector.swift */,
 				A9757658883C74A8EEEF112A /* DeviceCapabilityScanner.swift */,
+				17337B3622747377EB352426 /* VideoFileWriter.swift */,
 			);
 			path = Capture;
 			sourceTree = "<group>";
@@ -268,6 +274,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4E57D08E77EC5F3D0C69B81B /* CameraParamRecord.swift in Sources */,
+				B5E006AB53D73300F9DCB4FA /* CameraParameterController.swift in Sources */,
 				AA8C588C9BF4AC9B6005C78A /* CaptureConfig.swift in Sources */,
 				A853993C5E1184852D5EE10C /* CaptureConfigView.swift in Sources */,
 				A28648E9190AED6757134F3D /* CaptureFormatOption.swift in Sources */,
@@ -288,6 +295,7 @@
 				DF2B9EB22FC7397C02C96E16 /* RigCaptureApp.swift in Sources */,
 				A05C45434A7FE3C34E6F4EB4 /* SessionManager.swift in Sources */,
 				FF652549A1821C83108637AF /* SessionManifest.swift in Sources */,
+				F436EFC6E1F089BE60FB6BCE /* VideoFileWriter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
