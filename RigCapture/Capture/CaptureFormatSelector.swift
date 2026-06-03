@@ -6,8 +6,8 @@ struct CaptureFormatSelection: Equatable {
     let reason: String
 }
 
-enum CaptureFormatSelector {
-    static func selectBestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatSelection? {
+struct CaptureFormatSelector {
+    func selectBestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatSelection? {
         let backFormats = formats.filter { $0.cameraPosition == "back" }
         let candidates = backFormats.isEmpty ? formats : backFormats
 
@@ -38,7 +38,7 @@ enum CaptureFormatSelector {
         )
     }
 
-    private static func bestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatOption? {
+    private func bestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatOption? {
         formats.sorted { lhs, rhs in
             if lhs.maxFPS != rhs.maxFPS {
                 return lhs.maxFPS > rhs.maxFPS

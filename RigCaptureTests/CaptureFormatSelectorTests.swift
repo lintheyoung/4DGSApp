@@ -3,7 +3,7 @@ import XCTest
 
 final class CaptureFormatSelectorTests: XCTestCase {
     func testPrefers120FPSOver4K60() {
-        let selection = CaptureFormatSelector.selectBestFormat(from: [
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
             format(width: 3840, height: 2160, maxFPS: 60),
             format(width: 1920, height: 1080, maxFPS: 120)
         ])
@@ -15,7 +15,7 @@ final class CaptureFormatSelectorTests: XCTestCase {
     }
 
     func testFallsBackTo4K60When120Unavailable() {
-        let selection = CaptureFormatSelector.selectBestFormat(from: [
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
             format(width: 1920, height: 1080, maxFPS: 30),
             format(width: 3840, height: 2160, maxFPS: 60)
         ])
@@ -27,7 +27,7 @@ final class CaptureFormatSelectorTests: XCTestCase {
     }
 
     func testIgnoresSub1080HighFPSWhen1080OrBetterExists() {
-        let selection = CaptureFormatSelector.selectBestFormat(from: [
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
             format(width: 1280, height: 720, maxFPS: 240),
             format(width: 1920, height: 1080, maxFPS: 120)
         ])
