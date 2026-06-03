@@ -1911,20 +1911,50 @@ Create `RigCapture/Sensors/MotionLogger.swift` with:
 import CoreMotion
 import Foundation
 
+enum MotionLoggerError: Error, Equatable {
+    case alreadyStarted
+    case invalidSampleRate
+}
+
 final class MotionLogger {
     private let manager = CMMotionManager()
+    private let motionQueue: OperationQueue
+    private let stateQueue = DispatchQueue(label: "com.rigcapture.motion-logger.state")
     private var writer: JSONLWriter?
-    private(set) var sampleCount = 0
+    private var storedSampleCount = 0
+    private var firstAppendError: Error?
 
     var isAvailable: Bool {
         manager.isDeviceMotionAvailable
     }
 
+    var sampleCount: Int {
+        stateQueue.sync { storedSampleCount }
+    }
+
+    init() {
+        motionQueue = OperationQueue()
+        motionQueue.name = "com.rigcapture.motion-logger.motion"
+        motionQueue.maxConcurrentOperationCount = 1
+    }
+
     func start(url: URL, sampleRateHz: Double = 200) throws {
-        sampleCount = 0
-        writer = try JSONLWriter(url: url)
+        guard sampleRateHz.isFinite, sampleRateHz > 0 else {
+            throw MotionLoggerError.invalidSampleRate
+        }
+
+        try stateQueue.sync {
+            guard writer == nil else {
+                throw MotionLoggerError.alreadyStarted
+            }
+
+            storedSampleCount = 0
+            firstAppendError = nil
+            writer = try JSONLWriter(url: url)
+        }
+
         manager.deviceMotionUpdateInterval = 1.0 / sampleRateHz
-        manager.startDeviceMotionUpdates(to: OperationQueue()) { [weak self] motion, _ in
+        manager.startDeviceMotionUpdates(to: motionQueue) { [weak self] motion, _ in
             guard let self, let motion else { return }
             let record = IMURecord(
                 tSeconds: motion.timestamp,
@@ -1933,15 +1963,47 @@ final class MotionLogger {
                 gravity: [motion.gravity.x, motion.gravity.y, motion.gravity.z],
                 quat: [motion.attitude.quaternion.x, motion.attitude.quaternion.y, motion.attitude.quaternion.z, motion.attitude.quaternion.w]
             )
-            try? self.writer?.append(record)
-            self.sampleCount += 1
+
+            self.stateQueue.async {
+                guard let writer = self.writer else { return }
+
+                do {
+                    try writer.append(record)
+                    self.storedSampleCount += 1
+                } catch {
+                    if self.firstAppendError == nil {
+                        self.firstAppendError = error
+                    }
+                }
+            }
         }
     }
 
     func stop() throws {
         manager.stopDeviceMotionUpdates()
-        try writer?.close()
-        writer = nil
+        motionQueue.waitUntilAllOperationsAreFinished()
+
+        var errorToThrow: Error?
+        stateQueue.sync {
+            let appendError = firstAppendError
+
+            do {
+                try writer?.close()
+            } catch {
+                errorToThrow = error
+            }
+
+            writer = nil
+            firstAppendError = nil
+
+            if errorToThrow == nil {
+                errorToThrow = appendError
+            }
+        }
+
+        if let errorToThrow {
+            throw errorToThrow
+        }
     }
 }
 ```
@@ -1954,26 +2016,64 @@ Create `RigCapture/Capture/AudioRecorder.swift` with:
 import AVFoundation
 import Foundation
 
+enum AudioRecorderError: Error, Equatable {
+    case alreadyStarted
+    case recordFailed
+}
+
 final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
     private var recorder: AVAudioRecorder?
 
     func start(url: URL) throws {
+        guard recorder == nil else {
+            throw AudioRecorderError.alreadyStarted
+        }
+
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-        try session.setActive(true)
+        var didActivateSession = false
+        var pendingRecorder: AVAudioRecorder?
 
-        let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 44_100,
-            AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
-        ]
+        do {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+            try session.setActive(true)
+            didActivateSession = true
 
-        let recorder = try AVAudioRecorder(url: url, settings: settings)
-        recorder.delegate = self
-        recorder.prepareToRecord()
-        recorder.record()
-        self.recorder = recorder
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+
+            let settings: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: 44_100,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+            ]
+
+            let recorder = try AVAudioRecorder(url: url, settings: settings)
+            pendingRecorder = recorder
+            recorder.delegate = self
+            recorder.prepareToRecord()
+
+            guard recorder.record() else {
+                throw AudioRecorderError.recordFailed
+            }
+
+            self.recorder = recorder
+        } catch {
+            pendingRecorder?.stop()
+            pendingRecorder = nil
+            recorder = nil
+
+            if FileManager.default.fileExists(atPath: url.path) {
+                try? FileManager.default.removeItem(at: url)
+            }
+
+            if didActivateSession {
+                try? session.setActive(false, options: [.notifyOthersOnDeactivation])
+            }
+
+            throw error
+        }
     }
 
     func stop() {

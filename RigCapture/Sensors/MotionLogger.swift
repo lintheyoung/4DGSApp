@@ -23,6 +23,7 @@ final class MotionLogger {
     private let stateQueue = DispatchQueue(label: "com.rigcapture.motion-logger.state")
     private var writer: JSONLWriter?
     private var storedSampleCount = 0
+    private var firstAppendError: Error?
 
     var isAvailable: Bool {
         manager.isDeviceMotionAvailable
@@ -45,20 +46,14 @@ final class MotionLogger {
             throw MotionLoggerError.invalidSampleRate
         }
 
-        let newWriter = try JSONLWriter(url: url)
-
-        do {
-            try stateQueue.sync {
-                guard writer == nil else {
-                    throw MotionLoggerError.alreadyStarted
-                }
-
-                writer = newWriter
-                storedSampleCount = 0
+        try stateQueue.sync {
+            guard writer == nil else {
+                throw MotionLoggerError.alreadyStarted
             }
-        } catch {
-            try? newWriter.close()
-            throw error
+
+            storedSampleCount = 0
+            firstAppendError = nil
+            writer = try JSONLWriter(url: url)
         }
 
         manager.deviceMotionUpdateInterval = 1.0 / sampleRateHz
@@ -97,7 +92,9 @@ final class MotionLogger {
                     try writer.append(record)
                     self.storedSampleCount += 1
                 } catch {
-                    // Capture orchestration will validate output integrity when the session stops.
+                    if self.firstAppendError == nil {
+                        self.firstAppendError = error
+                    }
                 }
             }
         }
@@ -105,10 +102,29 @@ final class MotionLogger {
 
     func stop() throws {
         manager.stopDeviceMotionUpdates()
+        motionQueue.waitUntilAllOperationsAreFinished()
 
-        try stateQueue.sync {
-            try writer?.close()
+        var errorToThrow: Error?
+
+        stateQueue.sync {
+            let appendError = firstAppendError
+
+            do {
+                try writer?.close()
+            } catch {
+                errorToThrow = error
+            }
+
             writer = nil
+            firstAppendError = nil
+
+            if errorToThrow == nil {
+                errorToThrow = appendError
+            }
+        }
+
+        if let errorToThrow {
+            throw errorToThrow
         }
     }
 }

@@ -34,6 +34,7 @@
 		B199772A71FE7D368307718D /* DiskSpaceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F05F22150A8A2D4E88ABAA /* DiskSpaceMonitor.swift */; };
 		B5E006AB53D73300F9DCB4FA /* CameraParameterController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BC4DF432D7794F92799C79D /* CameraParameterController.swift */; };
 		C23A8AEB1EBD408FB4EDEBA6 /* MotionLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DBC192121C488DBCCA1D38C /* MotionLogger.swift */; };
+		DE7E268C37B918E8D823771F /* MotionLoggerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A65C80F6F7D042A3F431E3 /* MotionLoggerTests.swift */; };
 		DF2B9EB22FC7397C02C96E16 /* RigCaptureApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FDA06A6F59615A39FDCC716 /* RigCaptureApp.swift */; };
 		E0E7C8C88CFA731336644AEF /* IMURecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AF85E70A6C1756DADA99E38 /* IMURecord.swift */; };
 		F436EFC6E1F089BE60FB6BCE /* VideoFileWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17337B3622747377EB352426 /* VideoFileWriter.swift */; };
@@ -72,6 +73,7 @@
 		601FAC9B3A9F4D99F35F6C19 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		7AF85E70A6C1756DADA99E38 /* IMURecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IMURecord.swift; sourceTree = "<group>"; };
 		7D070E852441C088F298EFB7 /* JSONLWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONLWriter.swift; sourceTree = "<group>"; };
+		81A65C80F6F7D042A3F431E3 /* MotionLoggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionLoggerTests.swift; sourceTree = "<group>"; };
 		891335F9E13F6568B260B6C4 /* CameraParameterRecordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParameterRecordTests.swift; sourceTree = "<group>"; };
 		89F05F22150A8A2D4E88ABAA /* DiskSpaceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskSpaceMonitor.swift; sourceTree = "<group>"; };
 		8FD12A2519843ECABE3AFB3C /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -197,6 +199,7 @@
 				3B476BCA5F2CE56CE6DC1EBC /* CaptureFormatSelectorTests.swift */,
 				E975C13119EFF9CCFA848A46 /* DiskSpaceMonitorTests.swift */,
 				05F1FE808966CEFBF624EAF0 /* JSONLWriterTests.swift */,
+				81A65C80F6F7D042A3F431E3 /* MotionLoggerTests.swift */,
 				16995A52E0C593E5F4A38201 /* PermissionStatusTests.swift */,
 				BB03C519D368380816C7F492 /* SessionManagerTests.swift */,
 			);
@@ -282,6 +285,7 @@
 				68A05188BF9D06010E2176C8 /* CaptureFormatSelectorTests.swift in Sources */,
 				9D386F7DDB6DCBB95D2B3AE0 /* DiskSpaceMonitorTests.swift in Sources */,
 				8DFC87A9A9A2C92A363642BF /* JSONLWriterTests.swift in Sources */,
+				DE7E268C37B918E8D823771F /* MotionLoggerTests.swift in Sources */,
 				7ADE4D751C4D373554887163 /* PermissionStatusTests.swift in Sources */,
 				B0562975DFD7BC572CDBD792 /* SessionManagerTests.swift in Sources */,
 			);
