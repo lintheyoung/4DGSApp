@@ -916,9 +916,96 @@ git commit -m "feat: add session storage writers"
 ## Task 4: Format Selection And Device Capability Scanning
 
 **Files:**
+- Modify: `RigCapture/Models/CaptureFormatOption.swift`
 - Create: `RigCapture/Capture/CaptureFormatSelector.swift`
 - Create: `RigCapture/Capture/DeviceCapabilityScanner.swift`
 - Test: `RigCaptureTests/CaptureFormatSelectorTests.swift`
+
+- [ ] **Step 0: Extend CaptureFormatOption with stable identity fields**
+
+Update `RigCapture/Models/CaptureFormatOption.swift` so exact scanned camera formats can be reselected later:
+
+```swift
+struct CaptureFormatOption: Codable, Equatable, Identifiable {
+    var id: String {
+        [
+            deviceUniqueID ?? "unknown_device",
+            formatIdentifier ?? "unknown_format",
+            formatIndex.map(String.init) ?? "unknown_format_index",
+            frameRateRangeIndex.map(String.init) ?? "unknown_range_index",
+            pixelFormat ?? "unknown_pixel_format",
+            cameraPosition,
+            lens,
+            "\(width)x\(height)",
+            "\(minFPS)-\(maxFPS)"
+        ].joined(separator: "-")
+    }
+
+    let deviceUniqueID: String?
+    let formatIndex: Int?
+    let frameRateRangeIndex: Int?
+    let pixelFormat: String?
+    let formatIdentifier: String?
+    let cameraPosition: String
+    let lens: String
+    let width: Int
+    let height: Int
+    let minFPS: Double
+    let maxFPS: Double
+    let supportsCustomExposure: Bool
+    let supportsWhiteBalanceLock: Bool
+    let supportsFocusLock: Bool
+
+    init(
+        deviceUniqueID: String? = nil,
+        formatIndex: Int? = nil,
+        frameRateRangeIndex: Int? = nil,
+        pixelFormat: String? = nil,
+        formatIdentifier: String? = nil,
+        cameraPosition: String,
+        lens: String,
+        width: Int,
+        height: Int,
+        minFPS: Double,
+        maxFPS: Double,
+        supportsCustomExposure: Bool,
+        supportsWhiteBalanceLock: Bool,
+        supportsFocusLock: Bool
+    ) {
+        self.deviceUniqueID = deviceUniqueID
+        self.formatIndex = formatIndex
+        self.frameRateRangeIndex = frameRateRangeIndex
+        self.pixelFormat = pixelFormat
+        self.formatIdentifier = formatIdentifier
+        self.cameraPosition = cameraPosition
+        self.lens = lens
+        self.width = width
+        self.height = height
+        self.minFPS = minFPS
+        self.maxFPS = maxFPS
+        self.supportsCustomExposure = supportsCustomExposure
+        self.supportsWhiteBalanceLock = supportsWhiteBalanceLock
+        self.supportsFocusLock = supportsFocusLock
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case deviceUniqueID = "device_unique_id"
+        case formatIndex = "format_index"
+        case frameRateRangeIndex = "frame_rate_range_index"
+        case pixelFormat = "pixel_format"
+        case formatIdentifier = "format_identifier"
+        case cameraPosition = "camera_position"
+        case lens
+        case width
+        case height
+        case minFPS = "min_fps"
+        case maxFPS = "max_fps"
+        case supportsCustomExposure = "supports_custom_exposure"
+        case supportsWhiteBalanceLock = "supports_white_balance_lock"
+        case supportsFocusLock = "supports_focus_lock"
+    }
+}
+```
 
 - [ ] **Step 1: Write format selector tests**
 
@@ -930,43 +1017,107 @@ import XCTest
 
 final class CaptureFormatSelectorTests: XCTestCase {
     func testPrefers120FPSOver4K60() {
-        let options = [
-            CaptureFormatOption(cameraPosition: "back", lens: "wide", width: 3840, height: 2160, minFPS: 30, maxFPS: 60, supportsCustomExposure: true, supportsWhiteBalanceLock: true, supportsFocusLock: true),
-            CaptureFormatOption(cameraPosition: "back", lens: "wide", width: 1920, height: 1080, minFPS: 30, maxFPS: 120, supportsCustomExposure: true, supportsWhiteBalanceLock: true, supportsFocusLock: true)
-        ]
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(width: 3840, height: 2160, maxFPS: 60),
+            format(width: 1920, height: 1080, maxFPS: 120)
+        ])
 
-        let result = CaptureFormatSelector().selectBestFormat(from: options)
-
-        XCTAssertEqual(result?.format.maxFPS, 120)
-        XCTAssertEqual(result?.targetFPS, 120)
-        XCTAssertEqual(result?.reason, "best_available_120fps_format")
+        XCTAssertEqual(selection?.format.width, 1920)
+        XCTAssertEqual(selection?.format.height, 1080)
+        XCTAssertEqual(selection?.targetFPS, 120)
+        XCTAssertEqual(selection?.reason, "best_available_120fps_format")
     }
 
     func testFallsBackTo4K60When120Unavailable() {
-        let options = [
-            CaptureFormatOption(cameraPosition: "back", lens: "wide", width: 3840, height: 2160, minFPS: 30, maxFPS: 60, supportsCustomExposure: true, supportsWhiteBalanceLock: true, supportsFocusLock: true),
-            CaptureFormatOption(cameraPosition: "back", lens: "wide", width: 1920, height: 1080, minFPS: 30, maxFPS: 30, supportsCustomExposure: true, supportsWhiteBalanceLock: true, supportsFocusLock: true)
-        ]
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(width: 1920, height: 1080, maxFPS: 30),
+            format(width: 3840, height: 2160, maxFPS: 60)
+        ])
 
-        let result = CaptureFormatSelector().selectBestFormat(from: options)
-
-        XCTAssertEqual(result?.format.width, 3840)
-        XCTAssertEqual(result?.targetFPS, 60)
-        XCTAssertEqual(result?.reason, "fallback_4k60_format")
+        XCTAssertEqual(selection?.format.width, 3840)
+        XCTAssertEqual(selection?.format.height, 2160)
+        XCTAssertEqual(selection?.targetFPS, 60)
+        XCTAssertEqual(selection?.reason, "fallback_4k60_format")
     }
 
     func testIgnoresSub1080HighFPSWhen1080OrBetterExists() {
-        let options = [
-            CaptureFormatOption(cameraPosition: "back", lens: "wide", width: 1280, height: 720, minFPS: 30, maxFPS: 240, supportsCustomExposure: true, supportsWhiteBalanceLock: true, supportsFocusLock: true),
-            CaptureFormatOption(cameraPosition: "back", lens: "wide", width: 1920, height: 1080, minFPS: 30, maxFPS: 120, supportsCustomExposure: true, supportsWhiteBalanceLock: true, supportsFocusLock: true)
-        ]
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(width: 1280, height: 720, maxFPS: 240),
+            format(width: 1920, height: 1080, maxFPS: 120)
+        ])
 
-        let result = CaptureFormatSelector().selectBestFormat(from: options)
+        XCTAssertEqual(selection?.format.width, 1920)
+        XCTAssertEqual(selection?.format.height, 1080)
+        XCTAssertEqual(selection?.targetFPS, 120)
+        XCTAssertEqual(selection?.reason, "best_available_120fps_format")
+    }
 
-        XCTAssertEqual(result?.format.width, 1920)
-        XCTAssertEqual(result?.format.height, 1080)
-        XCTAssertEqual(result?.targetFPS, 120)
-        XCTAssertEqual(result?.reason, "best_available_120fps_format")
+    func testPrefersHigherResolutionBeforeSurplusFPSIn120FPSTier() {
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(width: 1920, height: 1080, maxFPS: 240),
+            format(width: 3840, height: 2160, maxFPS: 120)
+        ])
+
+        XCTAssertEqual(selection?.format.width, 3840)
+        XCTAssertEqual(selection?.format.height, 2160)
+        XCTAssertEqual(selection?.targetFPS, 120)
+        XCTAssertEqual(selection?.reason, "best_available_120fps_format")
+    }
+
+    func testFormatIdentityDistinguishesDuplicateSummaries() {
+        let first = format(
+            width: 1920,
+            height: 1080,
+            maxFPS: 120,
+            deviceUniqueID: "device-a",
+            formatIndex: 3,
+            frameRateRangeIndex: 1,
+            pixelFormat: "420f"
+        )
+        let second = format(
+            width: 1920,
+            height: 1080,
+            maxFPS: 120,
+            deviceUniqueID: "device-a",
+            formatIndex: 4,
+            frameRateRangeIndex: 1,
+            pixelFormat: "420f"
+        )
+
+        XCTAssertEqual(first.deviceUniqueID, "device-a")
+        XCTAssertEqual(first.formatIndex, 3)
+        XCTAssertEqual(first.frameRateRangeIndex, 1)
+        XCTAssertEqual(first.pixelFormat, "420f")
+        XCTAssertNotEqual(first.id, second.id)
+    }
+
+    private func format(
+        cameraPosition: String = "back",
+        lens: String = "wide",
+        width: Int,
+        height: Int,
+        minFPS: Double = 30,
+        maxFPS: Double,
+        deviceUniqueID: String? = nil,
+        formatIndex: Int? = nil,
+        frameRateRangeIndex: Int? = nil,
+        pixelFormat: String? = nil
+    ) -> CaptureFormatOption {
+        CaptureFormatOption(
+            deviceUniqueID: deviceUniqueID,
+            formatIndex: formatIndex,
+            frameRateRangeIndex: frameRateRangeIndex,
+            pixelFormat: pixelFormat,
+            cameraPosition: cameraPosition,
+            lens: lens,
+            width: width,
+            height: height,
+            minFPS: minFPS,
+            maxFPS: maxFPS,
+            supportsCustomExposure: true,
+            supportsWhiteBalanceLock: true,
+            supportsFocusLock: true
+        )
     }
 }
 ```
@@ -996,55 +1147,77 @@ struct CaptureFormatSelection: Equatable {
 
 struct CaptureFormatSelector {
     func selectBestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatSelection? {
-        let rearFormats = formats.filter { $0.cameraPosition == "back" }
-        let candidates = rearFormats.isEmpty ? formats : rearFormats
+        let backFormats = formats.filter { $0.cameraPosition == "back" }
+        let candidates = backFormats.isEmpty ? formats : backFormats
 
-        if let highFPS = candidates
-            .filter({ $0.maxFPS >= 120 && $0.width >= 1920 && $0.height >= 1080 })
-            .sorted(by: highFPSSort)
-            .first {
-            return CaptureFormatSelection(format: highFPS, targetFPS: 120, reason: "best_available_120fps_format")
+        if let format = best120FPSFormat(from: candidates.filter({ $0.maxFPS >= 120 && $0.width >= 1920 && $0.height >= 1080 })) {
+            return CaptureFormatSelection(
+                format: format,
+                targetFPS: 120,
+                reason: "best_available_120fps_format"
+            )
         }
 
-        if let fourK60 = candidates
-            .filter({ $0.width >= 3840 && $0.height >= 2160 && $0.maxFPS >= 60 })
-            .sorted(by: throughputSort)
-            .first {
-            return CaptureFormatSelection(format: fourK60, targetFPS: 60, reason: "fallback_4k60_format")
+        if let format = bestFormat(from: candidates.filter({ $0.width >= 3840 && $0.height >= 2160 && $0.maxFPS >= 60 })) {
+            return CaptureFormatSelection(
+                format: format,
+                targetFPS: 60,
+                reason: "fallback_4k60_format"
+            )
         }
 
-        if let fallback = candidates.sorted(by: throughputSort).first {
-            return CaptureFormatSelection(format: fallback, targetFPS: min(60, fallback.maxFPS), reason: "fallback_highest_usable_format")
+        guard let fallback = bestFormat(from: candidates) else {
+            return nil
         }
 
-        return nil
+        return CaptureFormatSelection(
+            format: fallback,
+            targetFPS: min(60, fallback.maxFPS),
+            reason: "fallback_highest_usable_format"
+        )
     }
 
-    private func highFPSSort(_ lhs: CaptureFormatOption, _ rhs: CaptureFormatOption) -> Bool {
-        let lhsPixels = lhs.width * lhs.height
-        let rhsPixels = rhs.width * rhs.height
-        if lhsPixels != rhsPixels {
-            return lhsPixels > rhsPixels
-        }
-        if lhs.maxFPS != rhs.maxFPS {
-            return lhs.maxFPS > rhs.maxFPS
-        }
-        return lhs.id < rhs.id
+    private func bestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatOption? {
+        formats.sorted { lhs, rhs in
+            if lhs.maxFPS != rhs.maxFPS {
+                return lhs.maxFPS > rhs.maxFPS
+            }
+
+            if lhs.pixelCount != rhs.pixelCount {
+                return lhs.pixelCount > rhs.pixelCount
+            }
+
+            return lhs.stableSortKey < rhs.stableSortKey
+        }.first
     }
 
-    private func throughputSort(_ lhs: CaptureFormatOption, _ rhs: CaptureFormatOption) -> Bool {
-        if lhs.maxFPS != rhs.maxFPS {
-            return lhs.maxFPS > rhs.maxFPS
-        }
-        let lhsPixels = lhs.width * lhs.height
-        let rhsPixels = rhs.width * rhs.height
-        if lhsPixels != rhsPixels {
-            return lhsPixels > rhsPixels
-        }
-        return lhs.id < rhs.id
+    private func best120FPSFormat(from formats: [CaptureFormatOption]) -> CaptureFormatOption? {
+        formats.sorted { lhs, rhs in
+            if lhs.pixelCount != rhs.pixelCount {
+                return lhs.pixelCount > rhs.pixelCount
+            }
+
+            if lhs.maxFPS != rhs.maxFPS {
+                return lhs.maxFPS > rhs.maxFPS
+            }
+
+            return lhs.stableSortKey < rhs.stableSortKey
+        }.first
+    }
+}
+
+private extension CaptureFormatOption {
+    var pixelCount: Int {
+        width * height
+    }
+
+    var stableSortKey: String {
+        id
     }
 }
 ```
+
+The 120fps tier intentionally prefers pixel count before surplus `maxFPS`, so a 4K120 format beats a 1080p240 format once both satisfy the 120fps floor.
 
 - [ ] **Step 4: Implement DeviceCapabilityScanner**
 
@@ -1052,70 +1225,111 @@ Create `RigCapture/Capture/DeviceCapabilityScanner.swift` with:
 
 ```swift
 import AVFoundation
+import CoreMedia
 import CoreMotion
 import Foundation
 import UIKit
 
-final class DeviceCapabilityScanner {
+struct DeviceCapabilityScanner {
     func scan() -> DeviceCapabilities {
+        DeviceCapabilities(
+            schemaVersion: 1,
+            deviceName: UIDevice.current.name,
+            systemVersion: UIDevice.current.systemVersion,
+            formats: scanCameraFormats(),
+            microphoneAvailable: AVCaptureDevice.default(for: .audio) != nil,
+            motionAvailable: motionManager.isDeviceMotionAvailable,
+            freeDiskBytes: availableDiskBytes()
+        )
+    }
+
+    private let motionManager = CMMotionManager()
+
+    private func scanCameraFormats() -> [CaptureFormatOption] {
         let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera],
+            deviceTypes: [
+                .builtInWideAngleCamera,
+                .builtInUltraWideCamera,
+                .builtInTelephotoCamera
+            ],
             mediaType: .video,
             position: .back
         )
 
-        let formats = discovery.devices.flatMap { device in
-            device.formats.compactMap { format -> CaptureFormatOption? in
-                let description = format.formatDescription
-                let dimensions = CMVideoFormatDescriptionGetDimensions(description)
-                let fpsRanges = format.videoSupportedFrameRateRanges
-                guard let maxRange = fpsRanges.max(by: { $0.maxFrameRate < $1.maxFrameRate }) else {
-                    return nil
-                }
+        return discovery.devices.flatMap { device in
+            device.formats.enumerated().flatMap { formatIndex, format in
+                let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+                let pixelFormat = pixelFormatName(for: format)
 
-                return CaptureFormatOption(
-                    cameraPosition: positionName(device.position),
-                    lens: lensName(device.deviceType),
-                    width: Int(dimensions.width),
-                    height: Int(dimensions.height),
-                    minFPS: maxRange.minFrameRate,
-                    maxFPS: maxRange.maxFrameRate,
-                    supportsCustomExposure: device.isExposureModeSupported(.custom),
-                    supportsWhiteBalanceLock: device.isWhiteBalanceModeSupported(.locked),
-                    supportsFocusLock: device.isFocusModeSupported(.locked)
-                )
+                return format.videoSupportedFrameRateRanges.enumerated().map { rangeIndex, range in
+                    CaptureFormatOption(
+                        deviceUniqueID: device.uniqueID,
+                        formatIndex: formatIndex,
+                        frameRateRangeIndex: rangeIndex,
+                        pixelFormat: pixelFormat,
+                        formatIdentifier: "\(device.uniqueID)-format-\(formatIndex)-range-\(rangeIndex)-\(pixelFormat)",
+                        cameraPosition: cameraPositionName(device.position),
+                        lens: lensName(device.deviceType),
+                        width: Int(dimensions.width),
+                        height: Int(dimensions.height),
+                        minFPS: range.minFrameRate,
+                        maxFPS: range.maxFrameRate,
+                        supportsCustomExposure: device.isExposureModeSupported(.custom),
+                        supportsWhiteBalanceLock: device.isWhiteBalanceModeSupported(.locked),
+                        supportsFocusLock: device.isFocusModeSupported(.locked)
+                    )
+                }
             }
         }
-
-        let motionManager = CMMotionManager()
-        let freeBytes = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
-
-        return DeviceCapabilities(
-            schemaVersion: 1,
-            deviceName: UIDevice.current.name,
-            systemVersion: UIDevice.current.systemVersion,
-            formats: formats,
-            microphoneAvailable: AVCaptureDevice.default(for: .audio) != nil,
-            motionAvailable: motionManager.isDeviceMotionAvailable,
-            freeDiskBytes: freeBytes
-        )
     }
 
-    private func positionName(_ position: AVCaptureDevice.Position) -> String {
+    private func pixelFormatName(for format: AVCaptureDevice.Format) -> String {
+        let subtype = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+        let bytes = [
+            UInt8((subtype >> 24) & 0xff),
+            UInt8((subtype >> 16) & 0xff),
+            UInt8((subtype >> 8) & 0xff),
+            UInt8(subtype & 0xff)
+        ]
+
+        return String(bytes: bytes, encoding: .macOSRoman) ?? "\(subtype)"
+    }
+
+    private func cameraPositionName(_ position: AVCaptureDevice.Position) -> String {
         switch position {
-        case .back: return "back"
-        case .front: return "front"
-        case .unspecified: return "unspecified"
-        @unknown default: return "unknown"
+        case .back:
+            return "back"
+        case .front:
+            return "front"
+        case .unspecified:
+            return "unspecified"
+        @unknown default:
+            return "unknown"
         }
     }
 
-    private func lensName(_ type: AVCaptureDevice.DeviceType) -> String {
-        switch type {
-        case .builtInWideAngleCamera: return "wide"
-        case .builtInUltraWideCamera: return "ultra_wide"
-        case .builtInTelephotoCamera: return "telephoto"
-        default: return type.rawValue
+    private func lensName(_ deviceType: AVCaptureDevice.DeviceType) -> String {
+        switch deviceType {
+        case .builtInWideAngleCamera:
+            return "wide"
+        case .builtInUltraWideCamera:
+            return "ultra_wide"
+        case .builtInTelephotoCamera:
+            return "telephoto"
+        default:
+            return deviceType.rawValue
+        }
+    }
+
+    private func availableDiskBytes() -> Int64 {
+        do {
+            let values = try FileManager.default
+                .urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+
+            return values.volumeAvailableCapacityForImportantUsage ?? 0
+        } catch {
+            return 0
         }
     }
 }
