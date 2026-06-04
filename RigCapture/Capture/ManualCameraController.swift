@@ -89,13 +89,17 @@ final class ManualCameraController: NSObject, ObservableObject {
 
         state = .preparing
         resetSessionStateForStart()
+        print("[RigCapture] recording start entered")
+        await Task.yield()
 
         do {
             let capabilities = scanner.scan()
             guard let device = try configureSession(config: config) else {
+                print("[RigCapture] recording start failed: no usable camera device")
                 await failDuringStart(ManualCameraStartError.noUsableCameraDevice)
                 return
             }
+            print("[RigCapture] camera session configured")
 
             let files = try sessionManager.createSession(
                 deviceLabel: "iphone_00",
@@ -125,9 +129,11 @@ final class ManualCameraController: NSObject, ObservableObject {
             targetFrameDuration = 1.0 / max(config.targetFPS, 1)
             setSampleAcceptance(true)
             session.startRunning()
+            print("[RigCapture] capture session started")
             state = .recording(startedAt: startedAt ?? Date())
             startCameraSnapshotTimer()
         } catch {
+            print("[RigCapture] recording start failed: \(error.localizedDescription)")
             await failDuringStart(error)
         }
     }
@@ -136,6 +142,7 @@ final class ManualCameraController: NSObject, ObservableObject {
     func stop() {
         guard !didBeginStopping else { return }
         didBeginStopping = true
+        print("[RigCapture] recording stop entered")
 
         if case .recording = state {
             state = .stopping

@@ -32,6 +32,18 @@ struct ContentView: View {
                     droppedFrameEstimate: camera.droppedFrameEstimate
                 )
 
+                Section("Controls") {
+                    Button {
+                        toggleRecording()
+                    } label: {
+                        Label(recordingControl.title, systemImage: recordingControl.systemImage)
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!recordingControl.isEnabled)
+                }
+
                 Section("Readiness") {
                     Label(readinessText, systemImage: readinessIcon)
                         .foregroundStyle(canStartRecording ? .green : .secondary)
@@ -52,10 +64,10 @@ struct ContentView: View {
                         }
                     }
 
-                    Button(recordButtonTitle, systemImage: recordButtonIcon) {
+                    Button(recordingControl.title, systemImage: recordingControl.systemImage) {
                         toggleRecording()
                     }
-                    .disabled(!canUseRecordButton)
+                    .disabled(!recordingControl.isEnabled)
                 }
             }
             .onAppear {
@@ -79,8 +91,8 @@ struct ContentView: View {
         return true
     }
 
-    private var canUseRecordButton: Bool {
-        (isRecording || canStartRecording) && !isBusy
+    private var recordingControl: RecordingControlPresentation {
+        RecordingControlPresentation(state: camera.state, canStartRecording: canStartRecording)
     }
 
     private var isRecording: Bool {
@@ -103,14 +115,6 @@ struct ContentView: View {
     private var needsPermissionRequest: Bool {
         AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined ||
             AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
-    }
-
-    private var recordButtonTitle: String {
-        isRecording ? "Stop" : "Record"
-    }
-
-    private var recordButtonIcon: String {
-        isRecording ? "stop.circle" : "record.circle"
     }
 
     private var readinessText: String {
@@ -164,14 +168,19 @@ struct ContentView: View {
     }
 
     private func toggleRecording() {
+        print("[RigCapture] recording control tapped; state=\(camera.state); canStart=\(canStartRecording); isBusy=\(isBusy)")
         guard !isBusy else { return }
 
         if isRecording {
+            print("[RigCapture] stop requested")
             camera.stop()
             return
         }
 
-        guard canStartRecording, let selection else { return }
+        guard canStartRecording, let selection else {
+            print("[RigCapture] start ignored; readiness guard failed")
+            return
+        }
         let config = CaptureConfig(
             selectedFormat: selection.format,
             targetFPS: selection.targetFPS,
@@ -184,6 +193,7 @@ struct ContentView: View {
         )
 
         Task {
+            print("[RigCapture] start task scheduled")
             await camera.start(config: config, selectionReason: selection.reason)
             await MainActor.run {
                 freeDiskBytes = diskSpaceMonitor.freeBytes()
