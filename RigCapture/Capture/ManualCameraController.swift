@@ -33,6 +33,17 @@ enum CaptureFormatIdentity {
     }
 }
 
+private enum ManualCameraStartError: LocalizedError {
+    case noUsableCameraDevice
+
+    var errorDescription: String? {
+        switch self {
+        case .noUsableCameraDevice:
+            return "No usable camera device"
+        }
+    }
+}
+
 final class ManualCameraController: NSObject, ObservableObject {
     @Published private(set) var state: RecordingState = .idle
     @Published private(set) var frameCount = 0
@@ -42,6 +53,7 @@ final class ManualCameraController: NSObject, ObservableObject {
     private let output = AVCaptureVideoDataOutput()
     private let videoQueue = DispatchQueue(label: "com.rigcapture.manual-camera.video")
     private let metadataQueue = DispatchQueue(label: "com.rigcapture.manual-camera.metadata")
+    private let sampleAcceptanceLock = NSLock()
     private let sessionManager = SessionManager()
     private let scanner = DeviceCapabilityScanner()
     private let parameterController = CameraParameterController()
@@ -60,9 +72,10 @@ final class ManualCameraController: NSObject, ObservableObject {
     private var cameraSnapshotTimer: Timer?
     private var internalFrameCount = 0
     private var internalDroppedFrameEstimate = 0
-    private var finalizingFailure: (component: String, message: String)?
+    private var finalizingFailure: RecordingFinalizationFailure?
     private var didBeginStopping = false
     private var didRequestFailureStop = false
+    private var isAcceptingSamples = false
 
     override init() {
         encoder = JSONEncoder()
@@ -75,12 +88,12 @@ final class ManualCameraController: NSObject, ObservableObject {
         guard canStartFromCurrentState else { return }
 
         state = .preparing
-        resetPublishedCounts()
+        resetSessionStateForStart()
 
         do {
             let capabilities = scanner.scan()
             guard let device = try configureSession(config: config) else {
-                state = .failed(component: "video", message: "No usable camera device")
+                await failDuringStart(ManualCameraStartError.noUsableCameraDevice)
                 return
             }
 
@@ -110,6 +123,7 @@ final class ManualCameraController: NSObject, ObservableObject {
 
             startedAt = Date()
             targetFrameDuration = 1.0 / max(config.targetFPS, 1)
+            setSampleAcceptance(true)
             session.startRunning()
             state = .recording(startedAt: startedAt ?? Date())
             startCameraSnapshotTimer()
@@ -129,9 +143,7 @@ final class ManualCameraController: NSObject, ObservableObject {
             state = .stopping
         }
 
-        cameraSnapshotTimer?.invalidate()
-        cameraSnapshotTimer = nil
-        session.stopRunning()
+        stopCaptureSessionForFinalization()
 
         var stopWarnings: [String] = []
         do {
@@ -140,26 +152,26 @@ final class ManualCameraController: NSObject, ObservableObject {
             let message = "motion_stop_failed: \(error.localizedDescription)"
             stopWarnings.append(message)
             if finalizingFailure == nil {
-                finalizingFailure = ("motion", error.localizedDescription)
+                finalizingFailure = RecordingFinalizationFailure(component: "motion", message: error.localizedDescription)
             }
         }
 
         audioRecorder.stop()
-        closeJSONLWriters(into: &stopWarnings)
+        let counters = closeJSONLWriters(into: &stopWarnings)
 
         videoWriter.finish { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }
                 switch result {
                 case .success:
-                    self.finishManifest(extraWarnings: stopWarnings)
+                    self.finishManifest(extraWarnings: stopWarnings, counters: counters)
                 case .failure(let error):
                     var warnings = stopWarnings
                     warnings.append("video_finish_failed: \(error.localizedDescription)")
                     if self.finalizingFailure == nil {
-                        self.finalizingFailure = ("video", error.localizedDescription)
+                        self.finalizingFailure = RecordingFinalizationFailure(component: "video", message: error.localizedDescription)
                     }
-                    self.finishManifest(extraWarnings: warnings)
+                    self.finishManifest(extraWarnings: warnings, counters: counters)
                 }
             }
         }
@@ -175,30 +187,48 @@ final class ManualCameraController: NSObject, ObservableObject {
     }
 
     @MainActor
-    private func resetPublishedCounts() {
+    private func resetSessionStateForStart() {
+        cameraSnapshotTimer?.invalidate()
+        cameraSnapshotTimer = nil
+        output.setSampleBufferDelegate(nil, queue: nil)
+        setSampleAcceptance(false)
+
         frameCount = 0
         droppedFrameEstimate = 0
-        internalFrameCount = 0
-        internalDroppedFrameEstimate = 0
-        lastPTSSeconds = nil
         startedAt = nil
+        activeDevice = nil
+        captureFiles = nil
         finalizingFailure = nil
         didBeginStopping = false
         didRequestFailureStop = false
+
+        metadataQueue.sync {
+            frameWriter = nil
+            cameraParamWriter = nil
+            internalFrameCount = 0
+            internalDroppedFrameEstimate = 0
+            lastPTSSeconds = nil
+        }
     }
 
     @MainActor
     private func failDuringStart(_ error: Error) async {
-        finalizingFailure = ("recording", error.localizedDescription)
+        finalizingFailure = RecordingFinalizationFailure(component: "recording", message: error.localizedDescription)
         var warnings: [String] = ["start_failed: \(error.localizedDescription)"]
-        session.stopRunning()
+        stopCaptureSessionForFinalization()
         do {
             try motionLogger.stop()
         } catch {
             warnings.append("motion_stop_failed: \(error.localizedDescription)")
         }
         audioRecorder.stop()
-        closeJSONLWriters(into: &warnings)
+        let counters = closeJSONLWriters(into: &warnings)
+
+        guard captureFiles != nil else {
+            activeDevice = nil
+            state = .failed(component: "recording", message: error.localizedDescription)
+            return
+        }
 
         videoWriter.finish { [weak self] result in
             Task { @MainActor in
@@ -206,7 +236,7 @@ final class ManualCameraController: NSObject, ObservableObject {
                 if case .failure(let error) = result {
                     finalWarnings.append("video_finish_failed: \(error.localizedDescription)")
                 }
-                self?.finishManifest(extraWarnings: finalWarnings)
+                self?.finishManifest(extraWarnings: finalWarnings, counters: counters)
             }
         }
     }
@@ -390,6 +420,28 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
     }
 
+    private func setSampleAcceptance(_ isAccepting: Bool) {
+        sampleAcceptanceLock.lock()
+        defer { sampleAcceptanceLock.unlock() }
+        isAcceptingSamples = isAccepting
+    }
+
+    private func shouldAcceptSample() -> Bool {
+        sampleAcceptanceLock.lock()
+        defer { sampleAcceptanceLock.unlock() }
+        let isAccepting = isAcceptingSamples
+        return isAccepting
+    }
+
+    private func stopCaptureSessionForFinalization() {
+        cameraSnapshotTimer?.invalidate()
+        cameraSnapshotTimer = nil
+        output.setSampleBufferDelegate(nil, queue: nil)
+        setSampleAcceptance(false)
+        session.stopRunning()
+        videoQueue.sync {}
+    }
+
     private func appendCameraParam(_ record: CameraParamRecord) throws {
         var appendError: Error?
         metadataQueue.sync {
@@ -404,14 +456,22 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
     }
 
-    private func closeJSONLWriters(into warnings: inout [String]) {
+    private func closeJSONLWriters(into warnings: inout [String]) -> RecordingCountersSnapshot {
+        var counters = RecordingCountersSnapshot.zero
+        var writerFailure: RecordingFinalizationFailure?
+
         metadataQueue.sync {
+            counters = RecordingCountersSnapshot(
+                frameCount: internalFrameCount,
+                droppedFrameEstimate: internalDroppedFrameEstimate
+            )
+
             do {
                 try frameWriter?.close()
             } catch {
                 warnings.append("frames_close_failed: \(error.localizedDescription)")
-                if finalizingFailure == nil {
-                    finalizingFailure = ("frames", error.localizedDescription)
+                if writerFailure == nil {
+                    writerFailure = RecordingFinalizationFailure(component: "frames", message: error.localizedDescription)
                 }
             }
 
@@ -419,53 +479,51 @@ final class ManualCameraController: NSObject, ObservableObject {
                 try cameraParamWriter?.close()
             } catch {
                 warnings.append("camera_params_close_failed: \(error.localizedDescription)")
-                if finalizingFailure == nil {
-                    finalizingFailure = ("camera_params", error.localizedDescription)
+                if writerFailure == nil {
+                    writerFailure = RecordingFinalizationFailure(component: "camera_params", message: error.localizedDescription)
                 }
             }
 
             frameWriter = nil
             cameraParamWriter = nil
         }
+
+        if finalizingFailure == nil {
+            finalizingFailure = writerFailure
+        }
+
+        return counters
     }
 
     @MainActor
     private func requestFailureStop(component: String, message: String) {
-        guard !didRequestFailureStop else { return }
+        guard !didBeginStopping, !didRequestFailureStop else { return }
         didRequestFailureStop = true
         if finalizingFailure == nil {
-            finalizingFailure = (component, message)
+            finalizingFailure = RecordingFinalizationFailure(component: component, message: message)
         }
         stop()
     }
 
     @MainActor
-    private func finishManifest(extraWarnings: [String]) {
+    private func finishManifest(extraWarnings: [String], counters: RecordingCountersSnapshot) {
         guard var files = captureFiles else {
-            let failure = finalizingFailure ?? ("recording", "No session manifest was created")
+            let failure = finalizingFailure ?? RecordingFinalizationFailure(component: "recording", message: "No session manifest was created")
             state = .failed(component: failure.component, message: failure.message)
             return
         }
 
         let now = Date()
         let duration = startedAt.map { now.timeIntervalSince($0) } ?? 0
-        files.manifest.endedAtWallTime = ISO8601DateFormatter().string(from: now)
-        files.manifest.selectedFormat.actualFPSEstimate = duration > 0 ? Double(frameCount) / duration : nil
-        files.manifest.recordingStats = RecordingStats(
+        files.manifest = RecordingFinalizer.finalizedManifest(
+            files.manifest,
+            endedAt: now,
             durationSeconds: duration,
-            frameCount: frameCount,
-            droppedFrameEstimate: droppedFrameEstimate,
-            imuSampleCount: motionLogger.sampleCount
+            counters: counters,
+            imuSampleCount: motionLogger.sampleCount,
+            extraWarnings: extraWarnings,
+            failure: finalizingFailure
         )
-        files.manifest.warnings.append(contentsOf: extraWarnings)
-
-        if let failure = finalizingFailure {
-            files.manifest.status = "failed"
-            files.manifest.failedComponent = failure.component
-            files.manifest.warnings.append("failure: \(failure.message)")
-        } else {
-            files.manifest.status = "completed"
-        }
 
         do {
             try sessionManager.writeManifest(files.manifest, to: files.manifestURL)
@@ -475,6 +533,8 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
 
         captureFiles = files
+        frameCount = counters.frameCount
+        droppedFrameEstimate = counters.droppedFrameEstimate
         if let failure = finalizingFailure {
             state = .failed(component: failure.component, message: failure.message)
         } else {
@@ -528,6 +588,8 @@ final class ManualCameraController: NSObject, ObservableObject {
 
 extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard shouldAcceptSample() else { return }
+
         do {
             try videoWriter.append(sampleBuffer: sampleBuffer)
         } catch {

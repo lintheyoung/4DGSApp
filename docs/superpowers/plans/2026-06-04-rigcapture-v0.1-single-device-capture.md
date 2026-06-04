@@ -2104,11 +2104,14 @@ git commit -m "feat: record motion and audio streams"
 
 **Files:**
 - Create: `RigCapture/Capture/ManualCameraController.swift`
+- Create: `RigCapture/Models/RecordingFinalizer.swift`
 - Create: `RigCapture/UI/RecordingView.swift`
 - Create: `RigCapture/UI/ExportView.swift`
+- Create: `RigCaptureTests/RecordingFinalizationTests.swift`
 - Modify: `RigCapture/UI/ContentView.swift`
+- Modify: `RigCapture.xcodeproj/project.pbxproj`
 
-- [ ] **Step 1: Implement ManualCameraController**
+- [x] **Step 1: Implement ManualCameraController**
 
 Create `RigCapture/Capture/ManualCameraController.swift` with production recording orchestration:
 
@@ -2122,16 +2125,16 @@ Create `RigCapture/Capture/ManualCameraController.swift` with production recordi
 - On each video sample, call throwing `VideoFileWriter.append(sampleBuffer:)`; append failures must route through recording failure handling and finalize the manifest as failed.
 - Append `FrameRecord` rows to `frames.jsonl`, track frame count, and estimate dropped frames from PTS deltas.
 - Write camera parameter snapshots about once per second. Snapshot append failures must not be swallowed; they should fail component `camera_params` through the same stop/finalize path.
-- On stop or failure, invalidate the snapshot timer, stop the capture session, handle throwing `MotionLogger.stop()`, stop audio, close JSONL writers, call `VideoFileWriter.finish` and record finish failures in final status/warnings, then write the final `session.json` with `completed` or `failed`, `failed_component`, warnings, FPS estimate, and `RecordingStats`.
+- On stop or failure, invalidate the snapshot timer, detach sample-buffer callbacks, stop the capture session, drain the video queue, handle throwing `MotionLogger.stop()`, stop audio, drain/snapshot the metadata queue before closing JSONL writers, call `VideoFileWriter.finish` and record finish failures in final status/warnings, then write the final `session.json` with `completed` or `failed`, `failed_component`, warnings, FPS estimate, and `RecordingStats`.
 - Keep repeated start/stop and concurrent failure requests guarded so double-stop does not corrupt finalization.
 
-- [ ] **Step 2: Add RecordingView**
+- [x] **Step 2: Add RecordingView**
 
 Create `RigCapture/UI/RecordingView.swift` to show current `RecordingState`, frame count, and dropped-frame estimate.
 
 Create `RigCapture/UI/ExportView.swift` to export completed session directories using `FileExportManager.exportableSession(directoryURL:)` / `ExportableSession(directoryURL:)`.
 
-- [ ] **Step 3: Wire ContentView recording controls**
+- [x] **Step 3: Wire ContentView recording controls**
 
 Replace `RigCapture/UI/ContentView.swift` with a scan-and-record UI that:
 
@@ -2142,7 +2145,7 @@ Replace `RigCapture/UI/ContentView.swift` with a scan-and-record UI that:
 - starts `ManualCameraController` with selected format and default v0.1 capture config;
 - stops an active recording and refreshes free disk after recording.
 
-- [ ] **Step 4: Build**
+- [x] **Step 4: Build**
 
 Run:
 
@@ -2152,11 +2155,11 @@ xcodebuild -project RigCapture.xcodeproj -scheme RigCapture -destination 'platfo
 
 Expected: build and tests succeed on the available simulator.
 
-- [ ] **Step 5: Commit recording orchestration**
+- [x] **Step 5: Commit recording finalization review fix**
 
 ```bash
-git add RigCapture/Capture/ManualCameraController.swift RigCapture/UI/RecordingView.swift RigCapture/UI/ExportView.swift RigCapture/UI/ContentView.swift
-git commit -m "feat: orchestrate single-device recording"
+git add RigCapture/Capture/ManualCameraController.swift RigCapture/Models/RecordingFinalizer.swift RigCaptureTests/RecordingFinalizationTests.swift RigCapture.xcodeproj/project.pbxproj docs/superpowers/plans/2026-06-04-rigcapture-v0.1-single-device-capture.md
+git commit -m "fix: serialize recording finalization"
 ```
 
 ## Task 9: Mac Session Checker

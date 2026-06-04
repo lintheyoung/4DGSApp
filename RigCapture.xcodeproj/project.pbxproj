@@ -10,6 +10,7 @@
 		00396660722F47A021E9AA5C /* CaptureFormatSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA00F92432DED4E092B0028 /* CaptureFormatSelector.swift */; };
 		04C17173FD4976580D3D32DE /* FileExportManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D605CFB72D25B4938D593D52 /* FileExportManager.swift */; };
 		0E8A1672E2A3D2F0707C2DFF /* RecordingStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 591BC171FC471EA1FB60D659 /* RecordingStats.swift */; };
+		1D2E3F405162738495A6B7C8 /* RecordingFinalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E3F405162738495A6B7C8D9 /* RecordingFinalizer.swift */; };
 		105BF30C09FEDCF34A81552F /* JSONLWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D070E852441C088F298EFB7 /* JSONLWriter.swift */; };
 		179D5452D867ED6154AAAE21 /* DeviceCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 385650AF6CB820F51D253608 /* DeviceCapabilities.swift */; };
 		1F4E29790B0B3AAC5D323784 /* PermissionStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7FB40EA4DF593BEAEBDF593 /* PermissionStatus.swift */; };
@@ -26,6 +27,7 @@
 		86C0371B2894DBCBD8BE2DBB /* FrameRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBC6F35D75C92461D3C8EDD9 /* FrameRecord.swift */; };
 		8DFC87A9A9A2C92A363642BF /* JSONLWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05F1FE808966CEFBF624EAF0 /* JSONLWriterTests.swift */; };
 		9D386F7DDB6DCBB95D2B3AE0 /* DiskSpaceMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E975C13119EFF9CCFA848A46 /* DiskSpaceMonitorTests.swift */; };
+		0F8C4B6A2D1E457890ABCDEF /* RecordingFinalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F708192A3B4C5 /* RecordingFinalizationTests.swift */; };
 		A05C45434A7FE3C34E6F4EB4 /* SessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F01090434910B5E10B00437 /* SessionManager.swift */; };
 		A28648E9190AED6757134F3D /* CaptureFormatOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DF331FEDEE655BCD9F2C10E /* CaptureFormatOption.swift */; };
 		A379283A8B5C12CD7704389D /* RecordingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F125D799A1BA37CE6D2706C0 /* RecordingState.swift */; };
@@ -57,11 +59,13 @@
 
 /* Begin PBXFileReference section */
 		05F1FE808966CEFBF624EAF0 /* JSONLWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONLWriterTests.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F708192A3B4C5 /* RecordingFinalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingFinalizationTests.swift; sourceTree = "<group>"; };
 		0DBC192121C488DBCCA1D38C /* MotionLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionLogger.swift; sourceTree = "<group>"; };
 		0F47CEB6F24D0080B8AD2F59 /* SessionManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionManifest.swift; sourceTree = "<group>"; };
 		12F097DBA027EB6EA788D0A8 /* ManualCameraController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualCameraController.swift; sourceTree = "<group>"; };
 		16995A52E0C593E5F4A38201 /* PermissionStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStatusTests.swift; sourceTree = "<group>"; };
 		17337B3622747377EB352426 /* VideoFileWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFileWriter.swift; sourceTree = "<group>"; };
+		2E3F405162738495A6B7C8D9 /* RecordingFinalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingFinalizer.swift; sourceTree = "<group>"; };
 		385650AF6CB820F51D253608 /* DeviceCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCapabilities.swift; sourceTree = "<group>"; };
 		3B476BCA5F2CE56CE6DC1EBC /* CaptureFormatSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureFormatSelectorTests.swift; sourceTree = "<group>"; };
 		3E21D7A9CE264DAF78D4ECFF /* AudioRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorder.swift; sourceTree = "<group>"; };
@@ -152,6 +156,7 @@
 				DBC6F35D75C92461D3C8EDD9 /* FrameRecord.swift */,
 				7AF85E70A6C1756DADA99E38 /* IMURecord.swift */,
 				D7FB40EA4DF593BEAEBDF593 /* PermissionStatus.swift */,
+				2E3F405162738495A6B7C8D9 /* RecordingFinalizer.swift */,
 				F125D799A1BA37CE6D2706C0 /* RecordingState.swift */,
 				591BC171FC471EA1FB60D659 /* RecordingStats.swift */,
 				0F47CEB6F24D0080B8AD2F59 /* SessionManifest.swift */,
@@ -210,6 +215,7 @@
 				05F1FE808966CEFBF624EAF0 /* JSONLWriterTests.swift */,
 				81A65C80F6F7D042A3F431E3 /* MotionLoggerTests.swift */,
 				16995A52E0C593E5F4A38201 /* PermissionStatusTests.swift */,
+				1A2B3C4D5E6F708192A3B4C5 /* RecordingFinalizationTests.swift */,
 				BB03C519D368380816C7F492 /* SessionManagerTests.swift */,
 			);
 			path = RigCaptureTests;
@@ -296,6 +302,7 @@
 				8DFC87A9A9A2C92A363642BF /* JSONLWriterTests.swift in Sources */,
 				DE7E268C37B918E8D823771F /* MotionLoggerTests.swift in Sources */,
 				7ADE4D751C4D373554887163 /* PermissionStatusTests.swift in Sources */,
+				0F8C4B6A2D1E457890ABCDEF /* RecordingFinalizationTests.swift in Sources */,
 				B0562975DFD7BC572CDBD792 /* SessionManagerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -325,6 +332,7 @@
 				C23A8AEB1EBD408FB4EDEBA6 /* MotionLogger.swift in Sources */,
 				1F4E29790B0B3AAC5D323784 /* PermissionStatus.swift in Sources */,
 				46CFF50B543ABF91446B5EAA /* PermissionStatusView.swift in Sources */,
+				1D2E3F405162738495A6B7C8 /* RecordingFinalizer.swift in Sources */,
 				A379283A8B5C12CD7704389D /* RecordingState.swift in Sources */,
 				0E8A1672E2A3D2F0707C2DFF /* RecordingStats.swift in Sources */,
 				C2E40FB733C9668020823C43 /* RecordingView.swift in Sources */,
