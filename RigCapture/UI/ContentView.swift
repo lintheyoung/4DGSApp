@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var selection: CaptureFormatSelection?
     @State private var freeDiskBytes: Int64?
     @State private var permissionStatus = PermissionStatus.current(motionAvailable: nil)
+    @State private var isPreviewVisible = true
 
     private let scanner = DeviceCapabilityScanner()
     private let selector = CaptureFormatSelector()
@@ -25,6 +26,20 @@ struct ContentView: View {
                 PermissionStatusView(status: permissionStatus)
 
                 CaptureConfigView(selection: selection)
+
+                Section("Live Preview") {
+                    if isPreviewVisible {
+                        CameraPreviewView(session: camera.captureSession)
+                            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                            .frame(maxWidth: .infinity)
+                            .background(Color.black)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    Toggle("Show Preview", isOn: $isPreviewVisible)
+                }
+
+                CameraTelemetryView(presentation: telemetryPresentation)
 
                 RecordingView(
                     state: camera.state,
@@ -93,6 +108,15 @@ struct ContentView: View {
 
     private var recordingControl: RecordingControlPresentation {
         RecordingControlPresentation(state: camera.state, canStartRecording: canStartRecording)
+    }
+
+    private var telemetryPresentation: CameraTelemetryPresentation {
+        CameraTelemetryPresentation(
+            record: camera.latestCameraParam,
+            targetFPS: selection?.targetFPS,
+            frameCount: camera.frameCount,
+            droppedFrameEstimate: camera.droppedFrameEstimate
+        )
     }
 
     private var isRecording: Bool {

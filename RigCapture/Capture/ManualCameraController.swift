@@ -48,6 +48,7 @@ final class ManualCameraController: NSObject, ObservableObject {
     @Published private(set) var state: RecordingState = .idle
     @Published private(set) var frameCount = 0
     @Published private(set) var droppedFrameEstimate = 0
+    @Published private(set) var latestCameraParam: CameraParamRecord?
 
     private let session = AVCaptureSession()
     private let output = AVCaptureVideoDataOutput()
@@ -81,6 +82,10 @@ final class ManualCameraController: NSObject, ObservableObject {
         encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         super.init()
+    }
+
+    var captureSession: AVCaptureSession {
+        session
     }
 
     @MainActor
@@ -119,6 +124,7 @@ final class ManualCameraController: NSObject, ObservableObject {
 
             let applied = try parameterController.applyParameters(to: device, config: config, elapsedSeconds: 0)
             try appendCameraParam(applied.record)
+            latestCameraParam = applied.record
 
             var manifest = files.manifest
             manifest.warnings.append(contentsOf: applied.warnings)
@@ -202,6 +208,7 @@ final class ManualCameraController: NSObject, ObservableObject {
 
         frameCount = 0
         droppedFrameEstimate = 0
+        latestCameraParam = nil
         startedAt = nil
         activeDevice = nil
         captureFiles = nil
@@ -418,6 +425,9 @@ final class ManualCameraController: NSObject, ObservableObject {
                 guard let self else { return }
                 do {
                     try self.cameraParamWriter?.append(record)
+                    DispatchQueue.main.async { [weak self] in
+                        self?.latestCameraParam = record
+                    }
                 } catch {
                     DispatchQueue.main.async { [weak self] in
                         self?.requestFailureStop(component: "camera_params", message: error.localizedDescription)
