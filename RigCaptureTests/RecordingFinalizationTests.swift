@@ -19,7 +19,7 @@ final class RecordingFinalizationTests: XCTestCase {
     func testFinalizedManifestUsesCounterSnapshotForStatsAndFPS() {
         let startedAt = Date(timeIntervalSince1970: 100)
         let endedAt = Date(timeIntervalSince1970: 104)
-        let manifest = makeManifest(startedAt: startedAt)
+        let manifest = makeManifest(startedAt: startedAt, targetFPS: 30)
 
         let finalized = RecordingFinalizer.finalizedManifest(
             manifest,
@@ -45,7 +45,55 @@ final class RecordingFinalizationTests: XCTestCase {
         ])
     }
 
-    private func makeManifest(startedAt: Date) -> SessionManifest {
+    func testFinalizedManifestUsesFramePTSForActualFPS() {
+        let startedAt = Date(timeIntervalSince1970: 100)
+        let endedAt = Date(timeIntervalSince1970: 104)
+        let manifest = makeManifest(startedAt: startedAt)
+
+        let finalized = RecordingFinalizer.finalizedManifest(
+            manifest,
+            endedAt: endedAt,
+            durationSeconds: endedAt.timeIntervalSince(startedAt),
+            counters: RecordingCountersSnapshot(
+                frameCount: 121,
+                droppedFrameEstimate: 0,
+                firstPTSSeconds: 50,
+                lastPTSSeconds: 51
+            ),
+            imuSampleCount: 400,
+            extraWarnings: [],
+            failure: nil
+        )
+
+        XCTAssertEqual(finalized.selectedFormat.actualFPSEstimate ?? 0, 120, accuracy: 0.0001)
+        XCTAssertFalse(finalized.warnings.contains { $0.hasPrefix("frame_rate_out_of_tolerance") })
+    }
+
+    func testFinalizedManifestWarnsWhenActualFPSIsOutsideTolerance() {
+        let startedAt = Date(timeIntervalSince1970: 100)
+        let endedAt = Date(timeIntervalSince1970: 104)
+        let manifest = makeManifest(startedAt: startedAt)
+
+        let finalized = RecordingFinalizer.finalizedManifest(
+            manifest,
+            endedAt: endedAt,
+            durationSeconds: endedAt.timeIntervalSince(startedAt),
+            counters: RecordingCountersSnapshot(
+                frameCount: 201,
+                droppedFrameEstimate: 0,
+                firstPTSSeconds: 50,
+                lastPTSSeconds: 51
+            ),
+            imuSampleCount: 400,
+            extraWarnings: [],
+            failure: nil
+        )
+
+        XCTAssertEqual(finalized.selectedFormat.actualFPSEstimate ?? 0, 200, accuracy: 0.0001)
+        XCTAssertTrue(finalized.warnings.contains { $0.hasPrefix("frame_rate_out_of_tolerance") })
+    }
+
+    private func makeManifest(startedAt: Date, targetFPS: Double = 120) -> SessionManifest {
         SessionManifest(
             schemaVersion: 1,
             appVersion: "0.1.0",
@@ -60,7 +108,7 @@ final class RecordingFinalizationTests: XCTestCase {
                 lens: "wide",
                 width: 1920,
                 height: 1080,
-                targetFPS: 120,
+                targetFPS: targetFPS,
                 actualFPSEstimate: nil,
                 selectionReason: "test"
             ),

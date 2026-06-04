@@ -53,17 +53,30 @@ struct CaptureFormatSelector {
     }
 
     private func best120FPSFormat(from formats: [CaptureFormatOption]) -> CaptureFormatOption? {
-        formats.sorted { lhs, rhs in
+        let targetFPS = 120.0
+        return formats.sorted { lhs, rhs in
+            let lhsExactTarget = frameRatesMatch(lhs.maxFPS, targetFPS)
+            let rhsExactTarget = frameRatesMatch(rhs.maxFPS, targetFPS)
+            if lhsExactTarget != rhsExactTarget {
+                return lhsExactTarget
+            }
+
             if lhs.pixelCount != rhs.pixelCount {
                 return lhs.pixelCount > rhs.pixelCount
             }
 
-            if lhs.maxFPS != rhs.maxFPS {
-                return lhs.maxFPS > rhs.maxFPS
+            let lhsSurplus = abs(lhs.maxFPS - targetFPS)
+            let rhsSurplus = abs(rhs.maxFPS - targetFPS)
+            if !frameRatesMatch(lhsSurplus, rhsSurplus) {
+                return lhsSurplus < rhsSurplus
             }
 
             return lhs.stableSortKey < rhs.stableSortKey
         }.first
+    }
+
+    private func frameRatesMatch(_ lhs: Double, _ rhs: Double) -> Bool {
+        abs(lhs - rhs) <= 0.01
     }
 }
 

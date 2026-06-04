@@ -18,6 +18,7 @@ REQUIRED_FILES = [
     "imu.jsonl",
     "camera_params.jsonl",
 ]
+FRAME_RATE_TOLERANCE_FPS = 0.5
 
 
 def read_jsonl(path: Path) -> list[Any]:
@@ -57,6 +58,31 @@ def interval_stats(values: list[float]) -> dict[str, float | int | None]:
         "min": min(intervals),
         "max": max(intervals),
     }
+
+
+def actual_fps_estimate(frame_times: list[float]) -> float | None:
+    if len(frame_times) < 2:
+        return None
+    duration = frame_times[-1] - frame_times[0]
+    if duration <= 0:
+        return None
+    return (len(frame_times) - 1) / duration
+
+
+def target_fps_from_session(session_dir: Path) -> float | None:
+    session_path = session_dir / "session.json"
+    if not session_path.exists():
+        return None
+    try:
+        manifest = json.loads(session_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(manifest, dict):
+        return None
+    selected_format = manifest.get("selected_format")
+    if not isinstance(selected_format, dict):
+        return None
+    return numeric_value(selected_format.get("target_fps"))
 
 
 def jsonl_rows_for_session(path: Path, warning_prefix: str) -> tuple[list[Any], str | None]:
@@ -183,6 +209,8 @@ def check_session(session_dir: Path) -> dict[str, Any]:
 
     expected_ids = list(range(frame_ids[0], frame_ids[0] + len(frame_ids))) if frame_ids else []
     frame_ids_continuous = bool(frame_ids) and frame_ids == expected_ids
+    target_fps = target_fps_from_session(session_dir)
+    actual_fps = actual_fps_estimate(frame_times)
     imu_timestamps_monotonic = all(a <= b for a, b in zip(imu_times, imu_times[1:]))
     snapshot_count = sum(1 for row in camera_params if row.get("kind") == "snapshot")
     initial_count = sum(1 for row in camera_params if row.get("kind") == "initial")
@@ -196,6 +224,12 @@ def check_session(session_dir: Path) -> dict[str, Any]:
         fail_warnings.add("missing_files")
     if frame_ids and not frame_ids_continuous:
         record_warning("frame_ids_not_continuous")
+    if (
+        target_fps is not None
+        and actual_fps is not None
+        and abs(actual_fps - target_fps) > FRAME_RATE_TOLERANCE_FPS
+    ):
+        record_warning("frame_rate_out_of_tolerance")
     if len(imu_times) >= 2 and not imu_timestamps_monotonic:
         record_warning("imu_timestamps_not_monotonic")
     if video_path.exists() and video_bytes == 0:
@@ -221,6 +255,9 @@ def check_session(session_dir: Path) -> dict[str, Any]:
         "frames": {
             "line_count": len(frames),
             "frame_ids_continuous": frame_ids_continuous,
+            "target_fps": target_fps,
+            "actual_fps_estimate": actual_fps,
+            "fps_tolerance": FRAME_RATE_TOLERANCE_FPS,
             "intervals": interval_stats(frame_times),
         },
         "imu": {

@@ -52,6 +52,36 @@ def test_check_session_passes_complete_fixture(tmp_path: Path) -> None:
     assert report["camera_params"]["snapshot_count"] == 1
 
 
+def test_check_session_fails_when_actual_fps_deviates_from_manifest_target(tmp_path: Path) -> None:
+    write_complete_fixture(tmp_path)
+    (tmp_path / "session.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "selected_format": {
+                    "target_fps": 120,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    write_jsonl(
+        tmp_path / "frames.jsonl",
+        [
+            {"frame_id": 0, "pts_seconds": 0.000},
+            {"frame_id": 1, "pts_seconds": 0.005},
+            {"frame_id": 2, "pts_seconds": 0.010},
+        ],
+    )
+
+    report = check_session(tmp_path)
+
+    assert report["overall_status"] == "fail"
+    assert "frame_rate_out_of_tolerance" in report["warnings"]
+    assert report["frames"]["actual_fps_estimate"] == 200
+    assert report["frames"]["target_fps"] == 120
+
+
 def test_check_session_fails_when_required_files_are_missing(tmp_path: Path) -> None:
     report = check_session(tmp_path)
 

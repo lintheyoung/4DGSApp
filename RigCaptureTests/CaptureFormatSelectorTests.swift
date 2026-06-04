@@ -50,6 +50,19 @@ final class CaptureFormatSelectorTests: XCTestCase {
         XCTAssertEqual(selection?.reason, "best_available_120fps_format")
     }
 
+    func testPrefersExact120FPSFormatOver240FPSWhenResolutionMatches() {
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(width: 1920, height: 1080, maxFPS: 240),
+            format(width: 1920, height: 1080, maxFPS: 120)
+        ])
+
+        XCTAssertEqual(selection?.format.width, 1920)
+        XCTAssertEqual(selection?.format.height, 1080)
+        XCTAssertEqual(selection?.format.maxFPS, 120)
+        XCTAssertEqual(selection?.targetFPS, 120)
+        XCTAssertEqual(selection?.reason, "best_available_120fps_format")
+    }
+
     func testFormatIdentityDistinguishesDuplicateSummaries() {
         let first = format(
             width: 1920,

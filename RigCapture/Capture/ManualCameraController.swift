@@ -68,6 +68,7 @@ final class ManualCameraController: NSObject, ObservableObject {
     private var activeDevice: AVCaptureDevice?
     private var captureFiles: CaptureSessionFiles?
     private var startedAt: Date?
+    private var firstPTSSeconds: Double?
     private var lastPTSSeconds: Double?
     private var targetFrameDuration = 1.0 / 30.0
     private var cameraSnapshotTimer: Timer?
@@ -221,6 +222,7 @@ final class ManualCameraController: NSObject, ObservableObject {
             cameraParamWriter = nil
             internalFrameCount = 0
             internalDroppedFrameEstimate = 0
+            firstPTSSeconds = nil
             lastPTSSeconds = nil
         }
     }
@@ -278,6 +280,7 @@ final class ManualCameraController: NSObject, ObservableObject {
         device.unlockForConfiguration()
 
         let input = try AVCaptureDeviceInput(device: device)
+        input.videoMinFrameDurationOverride = duration
         guard session.canAddInput(input) else {
             return nil
         }
@@ -480,7 +483,9 @@ final class ManualCameraController: NSObject, ObservableObject {
         metadataQueue.sync {
             counters = RecordingCountersSnapshot(
                 frameCount: internalFrameCount,
-                droppedFrameEstimate: internalDroppedFrameEstimate
+                droppedFrameEstimate: internalDroppedFrameEstimate,
+                firstPTSSeconds: firstPTSSeconds,
+                lastPTSSeconds: lastPTSSeconds
             )
 
             do {
@@ -631,6 +636,9 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
             let frameID = self.internalFrameCount
             self.internalFrameCount += 1
 
+            if self.firstPTSSeconds == nil {
+                self.firstPTSSeconds = ptsSeconds
+            }
             if let lastPTSSeconds = self.lastPTSSeconds {
                 let interval = ptsSeconds - lastPTSSeconds
                 if interval > self.targetFrameDuration * 1.5 {
