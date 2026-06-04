@@ -2,6 +2,20 @@ import XCTest
 @testable import RigCapture
 
 final class RecordingFinalizationTests: XCTestCase {
+    func testFailureStopRequestDuringStopRecordsFailureWithoutStartingAnotherStop() {
+        var state = RecordingFailureStopRequestState(
+            finalizingFailure: nil,
+            didBeginStopping: true,
+            didRequestFailureStop: false
+        )
+
+        let shouldStartStop = state.requestFailureStop(component: "frames", message: "append failed")
+
+        XCTAssertFalse(shouldStartStop)
+        XCTAssertEqual(state.finalizingFailure, RecordingFinalizationFailure(component: "frames", message: "append failed"))
+        XCTAssertFalse(state.didRequestFailureStop)
+    }
+
     func testFinalizedManifestUsesCounterSnapshotForStatsAndFPS() {
         let startedAt = Date(timeIntervalSince1970: 100)
         let endedAt = Date(timeIntervalSince1970: 104)

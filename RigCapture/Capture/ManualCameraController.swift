@@ -497,11 +497,16 @@ final class ManualCameraController: NSObject, ObservableObject {
 
     @MainActor
     private func requestFailureStop(component: String, message: String) {
-        guard !didBeginStopping, !didRequestFailureStop else { return }
-        didRequestFailureStop = true
-        if finalizingFailure == nil {
-            finalizingFailure = RecordingFinalizationFailure(component: component, message: message)
-        }
+        var requestState = RecordingFailureStopRequestState(
+            finalizingFailure: finalizingFailure,
+            didBeginStopping: didBeginStopping,
+            didRequestFailureStop: didRequestFailureStop
+        )
+        let shouldStop = requestState.requestFailureStop(component: component, message: message)
+        finalizingFailure = requestState.finalizingFailure
+        didRequestFailureStop = requestState.didRequestFailureStop
+
+        guard shouldStop else { return }
         stop()
     }
 

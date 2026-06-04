@@ -12,6 +12,25 @@ struct RecordingFinalizationFailure: Equatable {
     let message: String
 }
 
+struct RecordingFailureStopRequestState: Equatable {
+    var finalizingFailure: RecordingFinalizationFailure?
+    var didBeginStopping: Bool
+    var didRequestFailureStop: Bool
+
+    mutating func recordFinalizationFailure(component: String, message: String) {
+        guard finalizingFailure == nil else { return }
+        finalizingFailure = RecordingFinalizationFailure(component: component, message: message)
+    }
+
+    mutating func requestFailureStop(component: String, message: String) -> Bool {
+        recordFinalizationFailure(component: component, message: message)
+
+        guard !didBeginStopping, !didRequestFailureStop else { return false }
+        didRequestFailureStop = true
+        return true
+    }
+}
+
 enum RecordingFinalizer {
     static func finalizedManifest(
         _ manifest: SessionManifest,
