@@ -16,6 +16,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rigcapture.app
+        DEVELOPMENT_TEAM: 7PFV5LQYXG
         INFOPLIST_FILE: RigCapture/App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
     scheme:
