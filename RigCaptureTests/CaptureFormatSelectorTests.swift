@@ -164,4 +164,10 @@ final class CaptureFormatIdentityTests: XCTestCase {
             )
         )
     }
+
+    func testFrameDurationOverrideIsOnlyNeededForSurplusFrameRateFormats() {
+        XCTAssertFalse(CaptureFormatIdentity.requiresFrameDurationOverride(optionMaxFPS: 120, targetFPS: 120))
+        XCTAssertTrue(CaptureFormatIdentity.requiresFrameDurationOverride(optionMaxFPS: 240, targetFPS: 120))
+        XCTAssertFalse(CaptureFormatIdentity.requiresFrameDurationOverride(optionMaxFPS: 60, targetFPS: 120))
+    }
 }

@@ -28,6 +28,14 @@ enum CaptureFormatIdentity {
             frameRatesMatch(maxFPS, optionMaxFPS)
     }
 
+    static func requiresFrameDurationOverride(optionMaxFPS: Double, targetFPS: Double) -> Bool {
+        guard optionMaxFPS.isFinite, targetFPS.isFinite, targetFPS > 0 else {
+            return false
+        }
+
+        return optionMaxFPS > targetFPS + frameRateTolerance
+    }
+
     private static func frameRatesMatch(_ lhs: Double, _ rhs: Double) -> Bool {
         abs(lhs - rhs) <= frameRateTolerance
     }
@@ -280,7 +288,12 @@ final class ManualCameraController: NSObject, ObservableObject {
         device.unlockForConfiguration()
 
         let input = try AVCaptureDeviceInput(device: device)
-        input.videoMinFrameDurationOverride = duration
+        if CaptureFormatIdentity.requiresFrameDurationOverride(
+            optionMaxFPS: config.selectedFormat.maxFPS,
+            targetFPS: config.targetFPS
+        ) {
+            input.videoMinFrameDurationOverride = duration
+        }
         guard session.canAddInput(input) else {
             return nil
         }
