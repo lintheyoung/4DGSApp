@@ -2110,364 +2110,47 @@ git commit -m "feat: record motion and audio streams"
 
 - [ ] **Step 1: Implement ManualCameraController**
 
-Create `RigCapture/Capture/ManualCameraController.swift` with:
+Create `RigCapture/Capture/ManualCameraController.swift` with production recording orchestration:
 
-```swift
-import AVFoundation
-import Foundation
-import QuartzCore
-
-final class ManualCameraController: NSObject, ObservableObject {
-    @Published private(set) var state: RecordingState = .idle
-    @Published private(set) var frameCount = 0
-    @Published private(set) var droppedFrameEstimate = 0
-
-    private let session = AVCaptureSession()
-    private let output = AVCaptureVideoDataOutput()
-    private let queue = DispatchQueue(label: "RigCapture.video")
-    private let metadataQueue = DispatchQueue(label: "RigCapture.metadata")
-    private let sessionManager = SessionManager()
-    private let parameterController = CameraParameterController()
-    private let videoWriter = VideoFileWriter()
-    private let motionLogger = MotionLogger()
-    private let audioRecorder = AudioRecorder()
-    private var frameWriter: JSONLWriter?
-    private var cameraParamWriter: JSONLWriter?
-    private var activeDevice: AVCaptureDevice?
-    private var captureFiles: CaptureSessionFiles?
-    private var startedAt: Date?
-    private var lastPTSSeconds: Double?
-    private var targetFrameDuration = 1.0 / 30.0
-    private var cameraSnapshotTimer: Timer?
-    private var internalFrameCount = 0
-    private var internalDroppedFrameEstimate = 0
-
-    @MainActor
-    func start(config: CaptureConfig, selectionReason: String) async {
-        state = .preparing
-        do {
-            guard let device = try configureSession(config: config) else {
-                state = .failed(component: "video", message: "No usable camera device")
-                return
-            }
-
-            activeDevice = device
-            let files = try sessionManager.createSession(
-                deviceLabel: "iphone_00",
-                selectedFormat: config.selectedFormat,
-                targetFPS: config.targetFPS,
-                selectionReason: selectionReason
-            )
-            captureFiles = files
-
-            frameWriter = try JSONLWriter(url: files.framesURL)
-            cameraParamWriter = try JSONLWriter(url: files.cameraParamsURL)
-            try videoWriter.start(url: files.videoURL, width: config.selectedFormat.width, height: config.selectedFormat.height)
-            try motionLogger.start(url: files.imuURL)
-            try audioRecorder.start(url: files.audioURL)
-
-            let applied = try parameterController.applyParameters(to: device, config: config, elapsedSeconds: 0)
-            try cameraParamWriter?.append(applied.record)
-
-            var manifest = files.manifest
-            manifest.warnings.append(contentsOf: applied.warnings)
-            try sessionManager.writeManifest(manifest, to: files.manifestURL)
-
-            frameCount = 0
-            droppedFrameEstimate = 0
-            internalFrameCount = 0
-            internalDroppedFrameEstimate = 0
-            lastPTSSeconds = nil
-            startedAt = Date()
-            targetFrameDuration = 1.0 / config.targetFPS
-            session.startRunning()
-            state = .recording(startedAt: startedAt ?? Date())
-            startCameraSnapshotTimer()
-        } catch {
-            state = .failed(component: "recording", message: error.localizedDescription)
-        }
-    }
-
-    @MainActor
-    func stop() {
-        state = .stopping
-        cameraSnapshotTimer?.invalidate()
-        session.stopRunning()
-        try? motionLogger.stop()
-        audioRecorder.stop()
-        metadataQueue.sync {
-            try? frameWriter?.close()
-            try? cameraParamWriter?.close()
-        }
-
-        videoWriter.finish { [weak self] result in
-            Task { @MainActor in
-                switch result {
-                case .success:
-                    self?.finishManifest()
-                case .failure(let error):
-                    self?.state = .failed(component: "video", message: error.localizedDescription)
-                }
-            }
-        }
-    }
-
-    private func configureSession(config: CaptureConfig) throws -> AVCaptureDevice? {
-        session.beginConfiguration()
-        session.sessionPreset = .inputPriority
-        defer { session.commitConfiguration() }
-
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
-            return nil
-        }
-
-        try device.lockForConfiguration()
-        if let matchedFormat = device.formats.first(where: { format in
-            let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            return Int(dimensions.width) == config.selectedFormat.width &&
-                Int(dimensions.height) == config.selectedFormat.height &&
-                format.videoSupportedFrameRateRanges.contains(where: { $0.maxFrameRate >= config.targetFPS })
-        }) {
-            device.activeFormat = matchedFormat
-            let duration = CMTime(value: 1, timescale: CMTimeScale(Int32(config.targetFPS.rounded())))
-            device.activeVideoMinFrameDuration = duration
-            device.activeVideoMaxFrameDuration = duration
-        }
-        device.unlockForConfiguration()
-
-        let input = try AVCaptureDeviceInput(device: device)
-        if session.canAddInput(input) {
-            session.addInput(input)
-        }
-
-        output.alwaysDiscardsLateVideoFrames = true
-        output.setSampleBufferDelegate(self, queue: queue)
-        if session.canAddOutput(output) {
-            session.addOutput(output)
-        }
-
-        return device
-    }
-
-    private func startCameraSnapshotTimer() {
-        cameraSnapshotTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            guard let self, let activeDevice = self.activeDevice, let startedAt = self.startedAt else { return }
-            let elapsed = Date().timeIntervalSince(startedAt)
-            let record = self.parameterController.snapshot(from: activeDevice, elapsedSeconds: elapsed)
-            try? self.cameraParamWriter?.append(record)
-        }
-    }
-
-    private func finishManifest() {
-        guard var files = captureFiles, let startedAt else { return }
-        files.manifest.status = "completed"
-        files.manifest.endedAtWallTime = ISO8601DateFormatter().string(from: Date())
-        let duration = Date().timeIntervalSince(startedAt)
-        files.manifest.recordingStats = RecordingStats(
-            durationSeconds: duration,
-            frameCount: frameCount,
-            droppedFrameEstimate: droppedFrameEstimate,
-            imuSampleCount: motionLogger.sampleCount
-        )
-        try? sessionManager.writeManifest(files.manifest, to: files.manifestURL)
-        state = .completed(sessionURL: files.directoryURL)
-    }
-}
-
-extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        let ptsSeconds = CMTimeGetSeconds(pts)
-        let duration = CMSampleBufferGetDuration(sampleBuffer)
-        let durationSeconds = duration.isValid ? CMTimeGetSeconds(duration) : 0
-
-        metadataQueue.async { [weak self] in
-            guard let self else { return }
-            let frameID = self.internalFrameCount
-            self.internalFrameCount += 1
-
-            if let last = self.lastPTSSeconds {
-                let interval = ptsSeconds - last
-                if interval > self.targetFrameDuration * 1.5 {
-                    self.internalDroppedFrameEstimate += max(1, Int(round(interval / self.targetFrameDuration)) - 1)
-                }
-            }
-            self.lastPTSSeconds = ptsSeconds
-
-            let record = FrameRecord(
-                frameID: frameID,
-                ptsSeconds: ptsSeconds,
-                hostTimeSeconds: CACurrentMediaTime(),
-                durationSeconds: durationSeconds
-            )
-            try? self.frameWriter?.append(record)
-
-            let publishedFrameCount = self.internalFrameCount
-            let publishedDroppedEstimate = self.internalDroppedFrameEstimate
-            DispatchQueue.main.async {
-                self.frameCount = publishedFrameCount
-                self.droppedFrameEstimate = publishedDroppedEstimate
-            }
-        }
-
-        do {
-            try videoWriter.append(sampleBuffer: sampleBuffer)
-        } catch {
-            DispatchQueue.main.async { [weak self] in
-                self?.state = .failed(component: "video", message: error.localizedDescription)
-            }
-        }
-    }
-}
-```
+- Own an `AVCaptureSession`, `AVCaptureVideoDataOutput`, `SessionManager`, `DeviceCapabilityScanner`, `CameraParameterController`, `VideoFileWriter`, `MotionLogger`, `AudioRecorder`, and JSONL writers for frames and camera parameters.
+- On start, scan and write `device_capabilities.json`, create the session folder via `SessionManager`, open `frames.jsonl` and `camera_params.jsonl`, start `video.mp4`, `imu.jsonl`, and `audio.m4a`, apply camera parameters, write the initial camera parameter record, write `session.json`, then start capture.
+- Configure the selected camera/format from `CaptureConfig.selectedFormat`.
+  - If `deviceUniqueID` exists and no discovered camera matches it, fail instead of silently selecting another camera.
+  - If `formatIndex` exists and the indexed format does not match identity, fail instead of silently selecting a width/height approximation.
+  - Identity matching must check dimensions, `frameRateRangeIndex`, option `minFPS`/`maxFPS` with a small floating-point tolerance, target FPS coverage, `pixelFormat`, and scanner `formatIdentifier` when available.
+  - Preserve dimension/FPS fallback only for legacy/test-created options that lack identity fields.
+- On each video sample, call throwing `VideoFileWriter.append(sampleBuffer:)`; append failures must route through recording failure handling and finalize the manifest as failed.
+- Append `FrameRecord` rows to `frames.jsonl`, track frame count, and estimate dropped frames from PTS deltas.
+- Write camera parameter snapshots about once per second. Snapshot append failures must not be swallowed; they should fail component `camera_params` through the same stop/finalize path.
+- On stop or failure, invalidate the snapshot timer, stop the capture session, handle throwing `MotionLogger.stop()`, stop audio, close JSONL writers, call `VideoFileWriter.finish` and record finish failures in final status/warnings, then write the final `session.json` with `completed` or `failed`, `failed_component`, warnings, FPS estimate, and `RecordingStats`.
+- Keep repeated start/stop and concurrent failure requests guarded so double-stop does not corrupt finalization.
 
 - [ ] **Step 2: Add RecordingView**
 
-Create `RigCapture/UI/RecordingView.swift` with:
+Create `RigCapture/UI/RecordingView.swift` to show current `RecordingState`, frame count, and dropped-frame estimate.
 
-```swift
-import SwiftUI
-
-struct RecordingView: View {
-    let state: RecordingState
-    let frameCount: Int
-    let droppedFrameEstimate: Int
-
-    var body: some View {
-        Section("Recording") {
-            LabeledContent("Frames", value: "\(frameCount)")
-            LabeledContent("Dropped estimate", value: "\(droppedFrameEstimate)")
-            switch state {
-            case .idle:
-                LabeledContent("State", value: "Idle")
-            case .preparing:
-                LabeledContent("State", value: "Preparing")
-            case .recording:
-                LabeledContent("State", value: "Recording")
-            case .stopping:
-                LabeledContent("State", value: "Stopping")
-            case .completed:
-                LabeledContent("State", value: "Completed")
-            case .failed(let component, let message):
-                LabeledContent("Failed", value: "\(component): \(message)")
-            }
-        }
-    }
-}
-```
-
-Create `RigCapture/UI/ExportView.swift` with:
-
-```swift
-import SwiftUI
-
-struct ExportView: View {
-    let state: RecordingState
-
-    var body: some View {
-        Section("Export") {
-            if case .completed(let sessionURL) = state {
-                ShareLink(item: ExportableSession(url: sessionURL)) {
-                    Label("Export Session", systemImage: "square.and.arrow.up")
-                }
-            } else {
-                Text("Complete a recording to export the session.")
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-```
+Create `RigCapture/UI/ExportView.swift` to export completed session directories using `FileExportManager.exportableSession(directoryURL:)` / `ExportableSession(directoryURL:)`.
 
 - [ ] **Step 3: Wire ContentView recording controls**
 
-Replace `RigCapture/UI/ContentView.swift` with:
+Replace `RigCapture/UI/ContentView.swift` with a scan-and-record UI that:
 
-```swift
-import SwiftUI
-
-struct ContentView: View {
-    @StateObject private var camera = ManualCameraController()
-    @State private var capabilities: DeviceCapabilities?
-    @State private var selection: CaptureFormatSelection?
-    @State private var freeDiskBytes: Int64 = 0
-
-    private let scanner = DeviceCapabilityScanner()
-    private let selector = CaptureFormatSelector()
-    private let disk = DiskSpaceMonitor()
-
-    var body: some View {
-        NavigationStack {
-            List {
-                DeviceStatusView(capabilities: capabilities, selection: selection, freeDiskBytes: freeDiskBytes)
-                CaptureConfigView()
-                RecordingView(state: camera.state, frameCount: camera.frameCount, droppedFrameEstimate: camera.droppedFrameEstimate)
-                ExportView(state: camera.state)
-            }
-            .navigationTitle("RigCapture")
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Scan") { scan() }
-                    Button(recordButtonTitle) { toggleRecording() }
-                        .disabled(selection == nil && !isRecording)
-                }
-            }
-            .onAppear { scan() }
-        }
-    }
-
-    private var isRecording: Bool {
-        if case .recording = camera.state { return true }
-        return false
-    }
-
-    private var recordButtonTitle: String {
-        isRecording ? "Stop" : "Record"
-    }
-
-    private func scan() {
-        let capabilities = scanner.scan()
-        self.capabilities = capabilities
-        self.selection = selector.selectBestFormat(from: capabilities.formats)
-        self.freeDiskBytes = disk.freeBytes()
-    }
-
-    private func toggleRecording() {
-        if isRecording {
-            camera.stop()
-            return
-        }
-        guard let selection else { return }
-        let config = CaptureConfig(
-            selectedFormat: selection.format,
-            targetFPS: selection.targetFPS,
-            requestedISO: nil,
-            requestedExposureDurationSeconds: 1.0 / max(selection.targetFPS * 2.0, 1),
-            requestedWhiteBalanceTemperature: nil,
-            requestedWhiteBalanceTint: nil,
-            requestedLensPosition: nil,
-            zoomFactor: 1.0
-        )
-        Task {
-            await camera.start(config: config, selectionReason: selection.reason)
-        }
-    }
-}
-
-#Preview {
-    ContentView()
-}
-```
+- scans device capabilities and selects the best format;
+- shows permission, disk, format, recording, readiness, and export sections;
+- requests camera and microphone access when needed;
+- gates record start on selected format, at least 5GB free disk, camera authorization, microphone authorization, and microphone availability;
+- starts `ManualCameraController` with selected format and default v0.1 capture config;
+- stops an active recording and refreshes free disk after recording.
 
 - [ ] **Step 4: Build**
 
 Run:
 
 ```bash
-xcodebuild -project RigCapture.xcodeproj -scheme RigCapture -destination 'platform=iOS Simulator,name=iPhone 16' build
+xcodebuild -project RigCapture.xcodeproj -scheme RigCapture -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' test
 ```
 
-Expected: build succeeds.
+Expected: build and tests succeed on the available simulator.
 
 - [ ] **Step 5: Commit recording orchestration**
 
