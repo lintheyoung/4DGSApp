@@ -1,2 +1,4 @@
 .worktrees/
 device_pull/
+crash_pull/
+__pycache__/

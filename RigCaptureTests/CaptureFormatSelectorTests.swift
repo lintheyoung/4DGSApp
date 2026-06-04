@@ -1,3 +1,4 @@
+import CoreMedia
 import XCTest
 @testable import RigCapture
 
@@ -169,5 +170,27 @@ final class CaptureFormatIdentityTests: XCTestCase {
         XCTAssertFalse(CaptureFormatIdentity.requiresFrameDurationOverride(optionMaxFPS: 120, targetFPS: 120))
         XCTAssertTrue(CaptureFormatIdentity.requiresFrameDurationOverride(optionMaxFPS: 240, targetFPS: 120))
         XCTAssertFalse(CaptureFormatIdentity.requiresFrameDurationOverride(optionMaxFPS: 60, targetFPS: 120))
+    }
+
+    func testTargetFrameDurationUsesExactIntegralFPSRatio() {
+        let duration = CaptureFormatIdentity.targetFrameDuration(
+            targetFPS: 120,
+            optionMinFPS: 1,
+            optionMaxFPS: 120
+        )
+
+        XCTAssertEqual(duration?.value, 1)
+        XCTAssertEqual(duration?.timescale, 120)
+        XCTAssertEqual(CMTimeGetSeconds(duration ?? .zero), 1.0 / 120.0, accuracy: 0.000001)
+    }
+
+    func testTargetFrameDurationRejectsFPSOutsideFormatRange() {
+        XCTAssertNil(
+            CaptureFormatIdentity.targetFrameDuration(
+                targetFPS: 120,
+                optionMinFPS: 1,
+                optionMaxFPS: 60
+            )
+        )
     }
 }

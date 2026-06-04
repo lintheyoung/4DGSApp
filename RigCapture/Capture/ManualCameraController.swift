@@ -36,7 +36,31 @@ enum CaptureFormatIdentity {
         return optionMaxFPS > targetFPS + frameRateTolerance
     }
 
-    private static func frameRatesMatch(_ lhs: Double, _ rhs: Double) -> Bool {
+    static func targetFrameDuration(targetFPS: Double, optionMinFPS: Double, optionMaxFPS: Double) -> CMTime? {
+        guard frameRateRangeCoversTarget(minFPS: optionMinFPS, maxFPS: optionMaxFPS, targetFPS: targetFPS) else {
+            return nil
+        }
+
+        let roundedFPS = targetFPS.rounded()
+        if frameRatesMatch(targetFPS, roundedFPS),
+           roundedFPS >= 1,
+           roundedFPS <= Double(Int32.max) {
+            return CMTime(value: 1, timescale: CMTimeScale(roundedFPS))
+        }
+
+        return CMTime(seconds: 1.0 / targetFPS, preferredTimescale: 1_000_000_000)
+    }
+
+    static func frameRateRangeCoversTarget(minFPS: Double, maxFPS: Double, targetFPS: Double) -> Bool {
+        minFPS.isFinite &&
+            maxFPS.isFinite &&
+            targetFPS.isFinite &&
+            targetFPS > 0 &&
+            minFPS <= targetFPS + frameRateTolerance &&
+            maxFPS + frameRateTolerance >= targetFPS
+    }
+
+    static func frameRatesMatch(_ lhs: Double, _ rhs: Double) -> Bool {
         abs(lhs - rhs) <= frameRateTolerance
     }
 }
@@ -277,15 +301,21 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
 
         try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
         guard let format = selectedFormat(on: device, option: config.selectedFormat, targetFPS: config.targetFPS) else {
-            device.unlockForConfiguration()
+            return nil
+        }
+        guard let frameRateRange = selectedFrameRateRange(on: format, option: config.selectedFormat, targetFPS: config.targetFPS),
+              let duration = targetFrameDuration(
+                for: frameRateRange,
+                option: config.selectedFormat,
+                targetFPS: config.targetFPS
+              ) else {
             return nil
         }
         device.activeFormat = format
-        let duration = CMTime(seconds: 1.0 / max(config.targetFPS, 1), preferredTimescale: 1_000_000)
         device.activeVideoMinFrameDuration = duration
         device.activeVideoMaxFrameDuration = duration
-        device.unlockForConfiguration()
 
         let input = try AVCaptureDeviceInput(device: device)
         if CaptureFormatIdentity.requiresFrameDurationOverride(
@@ -430,6 +460,61 @@ final class ManualCameraController: NSObject, ObservableObject {
             optionMaxFPS: option.maxFPS,
             targetFPS: targetFPS
         )
+    }
+
+    private func selectedFrameRateRange(
+        on format: AVCaptureDevice.Format,
+        option: CaptureFormatOption,
+        targetFPS: Double
+    ) -> AVFrameRateRange? {
+        guard let rangeIndex = option.frameRateRangeIndex else {
+            return format.videoSupportedFrameRateRanges.first { range in
+                CaptureFormatIdentity.frameRateRangeCoversTarget(
+                    minFPS: range.minFrameRate,
+                    maxFPS: range.maxFrameRate,
+                    targetFPS: targetFPS
+                )
+            }
+        }
+
+        guard format.videoSupportedFrameRateRanges.indices.contains(rangeIndex) else {
+            return nil
+        }
+
+        let range = format.videoSupportedFrameRateRanges[rangeIndex]
+        return CaptureFormatIdentity.indexedFrameRateRangeMatchesOption(
+            minFPS: range.minFrameRate,
+            maxFPS: range.maxFrameRate,
+            optionMinFPS: option.minFPS,
+            optionMaxFPS: option.maxFPS,
+            targetFPS: targetFPS
+        ) ? range : nil
+    }
+
+    private func targetFrameDuration(
+        for range: AVFrameRateRange,
+        option: CaptureFormatOption,
+        targetFPS: Double
+    ) -> CMTime? {
+        if CaptureFormatIdentity.frameRatesMatch(range.maxFrameRate, targetFPS) {
+            return range.minFrameDuration
+        }
+
+        guard let duration = CaptureFormatIdentity.targetFrameDuration(
+            targetFPS: targetFPS,
+            optionMinFPS: option.minFPS,
+            optionMaxFPS: option.maxFPS
+        ) else {
+            return nil
+        }
+
+        return frameDuration(duration, isSupportedBy: range) ? duration : nil
+    }
+
+    private func frameDuration(_ duration: CMTime, isSupportedBy range: AVFrameRateRange) -> Bool {
+        duration.isValid &&
+            CMTimeCompare(duration, range.minFrameDuration) >= 0 &&
+            CMTimeCompare(duration, range.maxFrameDuration) <= 0
     }
 
     private func startCameraSnapshotTimer() {
