@@ -3,6 +3,36 @@ import CoreMedia
 import Foundation
 import QuartzCore
 
+enum CaptureFormatIdentity {
+    private static let frameRateTolerance = 0.01
+
+    static func scannerIdentifier(
+        deviceUniqueID: String,
+        formatIndex: Int,
+        frameRateRangeIndex: Int,
+        pixelFormat: String
+    ) -> String {
+        "\(deviceUniqueID)-format-\(formatIndex)-range-\(frameRateRangeIndex)-\(pixelFormat)"
+    }
+
+    static func indexedFrameRateRangeMatchesOption(
+        minFPS: Double,
+        maxFPS: Double,
+        optionMinFPS: Double,
+        optionMaxFPS: Double,
+        targetFPS: Double
+    ) -> Bool {
+        minFPS <= targetFPS + frameRateTolerance &&
+            maxFPS + frameRateTolerance >= targetFPS &&
+            frameRatesMatch(minFPS, optionMinFPS) &&
+            frameRatesMatch(maxFPS, optionMaxFPS)
+    }
+
+    private static func frameRatesMatch(_ lhs: Double, _ rhs: Double) -> Bool {
+        abs(lhs - rhs) <= frameRateTolerance
+    }
+}
+
 final class ManualCameraController: NSObject, ObservableObject {
     @Published private(set) var state: RecordingState = .idle
     @Published private(set) var frameCount = 0
@@ -193,12 +223,14 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
 
         try device.lockForConfiguration()
-        if let format = selectedFormat(on: device, option: config.selectedFormat, targetFPS: config.targetFPS) {
-            device.activeFormat = format
-            let duration = CMTime(seconds: 1.0 / max(config.targetFPS, 1), preferredTimescale: 1_000_000)
-            device.activeVideoMinFrameDuration = duration
-            device.activeVideoMaxFrameDuration = duration
+        guard let format = selectedFormat(on: device, option: config.selectedFormat, targetFPS: config.targetFPS) else {
+            device.unlockForConfiguration()
+            return nil
         }
+        device.activeFormat = format
+        let duration = CMTime(seconds: 1.0 / max(config.targetFPS, 1), preferredTimescale: 1_000_000)
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
         device.unlockForConfiguration()
 
         let input = try AVCaptureDeviceInput(device: device)
@@ -224,9 +256,8 @@ final class ManualCameraController: NSObject, ObservableObject {
             position: .back
         )
 
-        if let uniqueID = option.deviceUniqueID,
-           let exactDevice = discovery.devices.first(where: { $0.uniqueID == uniqueID }) {
-            return exactDevice
+        if let uniqueID = option.deviceUniqueID {
+            return discovery.devices.first { $0.uniqueID == uniqueID }
         }
 
         let matchingLens = discovery.devices.first { device in
@@ -241,12 +272,19 @@ final class ManualCameraController: NSObject, ObservableObject {
         option: CaptureFormatOption,
         targetFPS: Double
     ) -> AVCaptureDevice.Format? {
-        if let formatIndex = option.formatIndex,
-           device.formats.indices.contains(formatIndex) {
-            let format = device.formats[formatIndex]
-            if formatMatchesIdentity(format, option: option, targetFPS: targetFPS) {
-                return format
+        if let formatIndex = option.formatIndex {
+            guard device.formats.indices.contains(formatIndex) else {
+                return nil
             }
+
+            let format = device.formats[formatIndex]
+            return formatMatchesIdentity(
+                format,
+                deviceUniqueID: device.uniqueID,
+                formatIndex: formatIndex,
+                option: option,
+                targetFPS: targetFPS
+            ) ? format : nil
         }
 
         return device.formats.first { format in
@@ -256,18 +294,37 @@ final class ManualCameraController: NSObject, ObservableObject {
 
     private func formatMatchesIdentity(
         _ format: AVCaptureDevice.Format,
+        deviceUniqueID: String,
+        formatIndex: Int,
         option: CaptureFormatOption,
         targetFPS: Double
     ) -> Bool {
-        guard formatMatchesDimensionsAndFPS(format, option: option, targetFPS: targetFPS) else {
+        guard formatMatchesDimensions(format, option: option) else {
             return false
         }
 
-        guard let pixelFormat = option.pixelFormat else {
-            return true
+        guard frameRateRangeMatches(format, option: option, targetFPS: targetFPS) else {
+            return false
         }
 
-        return pixelFormatName(for: format) == pixelFormat
+        let actualPixelFormat = pixelFormatName(for: format)
+        if let pixelFormat = option.pixelFormat,
+           actualPixelFormat != pixelFormat {
+            return false
+        }
+
+        if let formatIdentifier = option.formatIdentifier,
+           let frameRateRangeIndex = option.frameRateRangeIndex {
+            let candidateIdentifier = CaptureFormatIdentity.scannerIdentifier(
+                deviceUniqueID: deviceUniqueID,
+                formatIndex: formatIndex,
+                frameRateRangeIndex: frameRateRangeIndex,
+                pixelFormat: actualPixelFormat
+            )
+            return candidateIdentifier == formatIdentifier
+        }
+
+        return true
     }
 
     private func formatMatchesDimensionsAndFPS(
@@ -275,12 +332,44 @@ final class ManualCameraController: NSObject, ObservableObject {
         option: CaptureFormatOption,
         targetFPS: Double
     ) -> Bool {
-        let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-        return Int(dimensions.width) == option.width &&
-            Int(dimensions.height) == option.height &&
+        formatMatchesDimensions(format, option: option) &&
             format.videoSupportedFrameRateRanges.contains { range in
                 range.minFrameRate <= targetFPS && range.maxFrameRate >= targetFPS
             }
+    }
+
+    private func formatMatchesDimensions(
+        _ format: AVCaptureDevice.Format,
+        option: CaptureFormatOption
+    ) -> Bool {
+        let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        return Int(dimensions.width) == option.width &&
+            Int(dimensions.height) == option.height
+    }
+
+    private func frameRateRangeMatches(
+        _ format: AVCaptureDevice.Format,
+        option: CaptureFormatOption,
+        targetFPS: Double
+    ) -> Bool {
+        guard let rangeIndex = option.frameRateRangeIndex else {
+            return format.videoSupportedFrameRateRanges.contains { range in
+                range.minFrameRate <= targetFPS && range.maxFrameRate >= targetFPS
+            }
+        }
+
+        guard format.videoSupportedFrameRateRanges.indices.contains(rangeIndex) else {
+            return false
+        }
+
+        let range = format.videoSupportedFrameRateRanges[rangeIndex]
+        return CaptureFormatIdentity.indexedFrameRateRangeMatchesOption(
+            minFPS: range.minFrameRate,
+            maxFPS: range.maxFrameRate,
+            optionMinFPS: option.minFPS,
+            optionMaxFPS: option.maxFPS,
+            targetFPS: targetFPS
+        )
     }
 
     private func startCameraSnapshotTimer() {
@@ -288,8 +377,15 @@ final class ManualCameraController: NSObject, ObservableObject {
             guard let self, let activeDevice = self.activeDevice, let startedAt = self.startedAt else { return }
             let elapsed = Date().timeIntervalSince(startedAt)
             let record = self.parameterController.snapshot(from: activeDevice, elapsedSeconds: elapsed)
-            self.metadataQueue.async {
-                try? self.cameraParamWriter?.append(record)
+            self.metadataQueue.async { [weak self] in
+                guard let self else { return }
+                do {
+                    try self.cameraParamWriter?.append(record)
+                } catch {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.requestFailureStop(component: "camera_params", message: error.localizedDescription)
+                    }
+                }
             }
         }
     }
@@ -337,7 +433,9 @@ final class ManualCameraController: NSObject, ObservableObject {
     private func requestFailureStop(component: String, message: String) {
         guard !didRequestFailureStop else { return }
         didRequestFailureStop = true
-        finalizingFailure = (component, message)
+        if finalizingFailure == nil {
+            finalizingFailure = (component, message)
+        }
         stop()
     }
 

@@ -106,3 +106,49 @@ final class CaptureFormatSelectorTests: XCTestCase {
         )
     }
 }
+
+final class CaptureFormatIdentityTests: XCTestCase {
+    func testScannerIdentifierMatchesCapabilityScannerScheme() {
+        XCTAssertEqual(
+            CaptureFormatIdentity.scannerIdentifier(
+                deviceUniqueID: "device-a",
+                formatIndex: 2,
+                frameRateRangeIndex: 1,
+                pixelFormat: "420f"
+            ),
+            "device-a-format-2-range-1-420f"
+        )
+    }
+
+    func testIndexedFrameRateRangeRequiresTargetCoverageAndMatchingBounds() {
+        XCTAssertTrue(
+            CaptureFormatIdentity.indexedFrameRateRangeMatchesOption(
+                minFPS: 29.9998,
+                maxFPS: 120.0002,
+                optionMinFPS: 30,
+                optionMaxFPS: 120,
+                targetFPS: 120
+            )
+        )
+
+        XCTAssertFalse(
+            CaptureFormatIdentity.indexedFrameRateRangeMatchesOption(
+                minFPS: 24,
+                maxFPS: 120,
+                optionMinFPS: 30,
+                optionMaxFPS: 120,
+                targetFPS: 120
+            )
+        )
+
+        XCTAssertFalse(
+            CaptureFormatIdentity.indexedFrameRateRangeMatchesOption(
+                minFPS: 30,
+                maxFPS: 60,
+                optionMinFPS: 30,
+                optionMaxFPS: 60,
+                targetFPS: 120
+            )
+        )
+    }
+}
