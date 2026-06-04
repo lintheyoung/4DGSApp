@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from postprocess.check_session import check_session
+from postprocess.check_session import check_session, main
 
 
 def write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -96,3 +96,110 @@ def test_check_session_warns_when_camera_params_have_no_snapshots(tmp_path: Path
 
     assert report["overall_status"] == "warn"
     assert "camera_params_has_no_snapshots" in report["warnings"]
+
+
+def test_check_session_fails_when_required_streams_and_media_are_empty(tmp_path: Path) -> None:
+    write_complete_fixture(tmp_path)
+    (tmp_path / "frames.jsonl").write_text("", encoding="utf-8")
+    (tmp_path / "imu.jsonl").write_text("", encoding="utf-8")
+    (tmp_path / "video.mp4").write_bytes(b"")
+    (tmp_path / "audio.m4a").write_bytes(b"")
+
+    report = check_session(tmp_path)
+
+    assert report["overall_status"] == "fail"
+    assert "frames_empty" in report["warnings"]
+    assert "imu_empty" in report["warnings"]
+    assert "video_empty" in report["warnings"]
+    assert "audio_empty" in report["warnings"]
+
+
+def test_check_session_fails_when_stream_records_have_no_required_fields(tmp_path: Path) -> None:
+    write_complete_fixture(tmp_path)
+    write_jsonl(tmp_path / "frames.jsonl", [{}])
+    write_jsonl(tmp_path / "imu.jsonl", [{}])
+
+    report = check_session(tmp_path)
+
+    assert report["overall_status"] == "fail"
+    assert "frames_missing_required_fields" in report["warnings"]
+    assert "imu_missing_required_fields" in report["warnings"]
+
+
+def test_check_session_writes_fail_report_for_malformed_jsonl(tmp_path: Path) -> None:
+    write_complete_fixture(tmp_path)
+    (tmp_path / "frames.jsonl").write_text("{not json}\n", encoding="utf-8")
+
+    report = check_session(tmp_path)
+
+    assert report["overall_status"] == "fail"
+    assert "frames_invalid_jsonl" in report["warnings"]
+    report_path = tmp_path / "session_health_report.json"
+    assert report_path.exists()
+    assert json.loads(report_path.read_text(encoding="utf-8"))["overall_status"] == "fail"
+
+
+def test_check_session_fails_for_non_object_jsonl_records(tmp_path: Path) -> None:
+    write_complete_fixture(tmp_path)
+    (tmp_path / "frames.jsonl").write_text("[]\n", encoding="utf-8")
+
+    report = check_session(tmp_path)
+
+    assert report["overall_status"] == "fail"
+    assert "frames_invalid_record" in report["warnings"]
+
+
+def test_check_session_fails_for_bad_numeric_values(tmp_path: Path) -> None:
+    write_complete_fixture(tmp_path)
+    write_jsonl(tmp_path / "frames.jsonl", [{"frame_id": "bad", "pts_seconds": 0.0}])
+    write_jsonl(tmp_path / "imu.jsonl", [{"t_seconds": "bad"}])
+
+    report = check_session(tmp_path)
+
+    assert report["overall_status"] == "fail"
+    assert "frames_invalid_record" in report["warnings"]
+    assert "imu_invalid_record" in report["warnings"]
+
+
+def test_check_session_fails_when_imu_timestamps_are_not_monotonic(tmp_path: Path) -> None:
+    write_complete_fixture(tmp_path)
+    write_jsonl(
+        tmp_path / "imu.jsonl",
+        [
+            {"t_seconds": 10.0},
+            {"t_seconds": 10.005},
+            {"t_seconds": 10.004},
+        ],
+    )
+
+    report = check_session(tmp_path)
+
+    assert report["overall_status"] == "fail"
+    assert "imu_timestamps_not_monotonic" in report["warnings"]
+    assert report["imu"]["intervals"]["count"] == 3
+
+
+def test_cli_returns_failure_for_malformed_jsonl_without_traceback(
+    tmp_path: Path,
+    capsys,
+) -> None:
+    write_complete_fixture(tmp_path)
+    (tmp_path / "imu.jsonl").write_text("{not json}\n", encoding="utf-8")
+
+    exit_code = main([str(tmp_path)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert "Traceback" not in captured.err
+    assert json.loads(captured.out)["overall_status"] == "fail"
+
+
+def test_cli_returns_failure_for_nonexistent_session_directory(tmp_path: Path, capsys) -> None:
+    missing_dir = tmp_path / "missing-session"
+
+    exit_code = main([str(missing_dir)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert "not a directory" in captured.err
+    assert "Traceback" not in captured.err
