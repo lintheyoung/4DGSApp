@@ -1,5 +1,6 @@
 .worktrees/
 device_pull/
+device_pull_*/
 crash_pull/
 __pycache__/
 *.xcuserdatad/

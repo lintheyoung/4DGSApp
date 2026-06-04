@@ -67,11 +67,14 @@ enum CaptureFormatIdentity {
 
 private enum ManualCameraStartError: LocalizedError {
     case noUsableCameraDevice
+    case noActiveSessionFiles
 
     var errorDescription: String? {
         switch self {
         case .noUsableCameraDevice:
             return "No usable camera device"
+        case .noActiveSessionFiles:
+            return "No active session files"
         }
     }
 }
@@ -110,6 +113,9 @@ final class ManualCameraController: NSObject, ObservableObject {
     private var didBeginStopping = false
     private var didRequestFailureStop = false
     private var isAcceptingSamples = false
+    private let warmupDurationSeconds = 0.5
+    private var warmupGate = RecordingWarmupGate(warmupDurationSeconds: 0.5)
+    private var didStartRecordingOutputs = false
 
     override init() {
         encoder = JSONEncoder()
@@ -152,8 +158,6 @@ final class ManualCameraController: NSObject, ObservableObject {
             frameWriter = try JSONLWriter(url: files.framesURL)
             cameraParamWriter = try JSONLWriter(url: files.cameraParamsURL)
             try videoWriter.start(url: files.videoURL, width: config.selectedFormat.width, height: config.selectedFormat.height)
-            try motionLogger.start(url: files.imuURL)
-            try audioRecorder.start(url: files.audioURL)
 
             let applied = try parameterController.applyParameters(to: device, config: config, elapsedSeconds: 0)
             try appendCameraParam(applied.record)
@@ -164,13 +168,10 @@ final class ManualCameraController: NSObject, ObservableObject {
             try sessionManager.writeManifest(manifest, to: files.manifestURL)
             captureFiles?.manifest = manifest
 
-            startedAt = Date()
             targetFrameDuration = 1.0 / max(config.targetFPS, 1)
             setSampleAcceptance(true)
             session.startRunning()
-            print("[RigCapture] capture session started")
-            state = .recording(startedAt: startedAt ?? Date())
-            startCameraSnapshotTimer()
+            print("[RigCapture] capture session started; warming up for \(warmupDurationSeconds)s")
         } catch {
             print("[RigCapture] recording start failed: \(error.localizedDescription)")
             await failDuringStart(error)
@@ -191,7 +192,7 @@ final class ManualCameraController: NSObject, ObservableObject {
 
         stopCaptureSessionForFinalization()
 
-        var stopWarnings: [String] = []
+        var stopWarnings = warmupSummaryWarnings()
         do {
             try motionLogger.stop()
         } catch {
@@ -256,6 +257,11 @@ final class ManualCameraController: NSObject, ObservableObject {
             internalDroppedFrameEstimate = 0
             firstPTSSeconds = nil
             lastPTSSeconds = nil
+        }
+
+        videoQueue.sync {
+            warmupGate = RecordingWarmupGate(warmupDurationSeconds: warmupDurationSeconds)
+            didStartRecordingOutputs = false
         }
     }
 
@@ -538,6 +544,40 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
     }
 
+    private func ensureRecordingOutputsStarted() throws {
+        guard !didStartRecordingOutputs else { return }
+        guard let files = captureFiles else {
+            throw ManualCameraStartError.noActiveSessionFiles
+        }
+
+        try motionLogger.start(url: files.imuURL)
+        try audioRecorder.start(url: files.audioURL)
+        didStartRecordingOutputs = true
+
+        let recordingStartedAt = Date()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.startedAt = recordingStartedAt
+            self.state = .recording(startedAt: recordingStartedAt)
+            self.startCameraSnapshotTimer()
+        }
+    }
+
+    private func warmupSummaryWarnings() -> [String] {
+        var message: String?
+
+        videoQueue.sync {
+            guard warmupGate.discardedFrameCount > 0 else { return }
+            message = String(
+                format: "warmup_discarded_frames: count=%d duration=%.3f",
+                warmupGate.discardedFrameCount,
+                warmupGate.discardedDurationSeconds
+            )
+        }
+
+        return message.map { [$0] } ?? []
+    }
+
     private func setSampleAcceptance(_ isAccepting: Bool) {
         sampleAcceptanceLock.lock()
         defer { sampleAcceptanceLock.unlock() }
@@ -715,6 +755,30 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard shouldAcceptSample() else { return }
 
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let ptsSeconds = CMTimeGetSeconds(pts)
+        let hostTimeSeconds = CACurrentMediaTime()
+
+        switch warmupGate.recordingDecision(
+            ptsSeconds: ptsSeconds,
+            hostTimeSeconds: hostTimeSeconds,
+            outputsStarted: didStartRecordingOutputs
+        ) {
+        case .discard:
+            return
+        case .startOutputsAndDiscard:
+            do {
+                try ensureRecordingOutputsStarted()
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.requestFailureStop(component: "recording_outputs", message: error.localizedDescription)
+                }
+            }
+            return
+        case .record:
+            break
+        }
+
         do {
             try videoWriter.append(sampleBuffer: sampleBuffer)
         } catch {
@@ -724,8 +788,6 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
             return
         }
 
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        let ptsSeconds = CMTimeGetSeconds(pts)
         let duration = CMSampleBufferGetDuration(sampleBuffer)
         let durationSeconds = duration.isValid ? CMTimeGetSeconds(duration) : 0
 
@@ -748,7 +810,7 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
             let record = FrameRecord(
                 frameID: frameID,
                 ptsSeconds: ptsSeconds,
-                hostTimeSeconds: CACurrentMediaTime(),
+                hostTimeSeconds: hostTimeSeconds,
                 durationSeconds: durationSeconds
             )
 

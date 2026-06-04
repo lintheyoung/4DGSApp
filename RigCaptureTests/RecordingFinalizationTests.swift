@@ -101,6 +101,9 @@ final class RecordingFinalizationTests: XCTestCase {
             status: "recording",
             captureMode: "manual_high_fps",
             deviceLabel: "iphone_00",
+            cameraID: "iphone_00",
+            rigID: nil,
+            sync: SessionManifest.Sync(status: "not_configured", source: "none", timeModelID: nil),
             startedAtWallTime: ISO8601DateFormatter().string(from: startedAt),
             endedAtWallTime: nil,
             selectedFormat: SessionManifest.SelectedFormat(

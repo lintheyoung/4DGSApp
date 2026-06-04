@@ -7,16 +7,23 @@ struct CaptureFormatSelection: Equatable {
 }
 
 struct CaptureFormatSelector {
+    private let preferredTargetFPS: Double
+
+    init(preferredTargetFPS: Double = 120) {
+        self.preferredTargetFPS = preferredTargetFPS
+    }
+
     func selectBestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatSelection? {
         let backFormats = formats.filter { $0.cameraPosition == "back" }
         let candidates = backFormats.isEmpty ? formats : backFormats
 
-        if let format = best120FPSFormat(from: candidates.filter({ $0.maxFPS >= 120 && $0.width >= 1920 && $0.height >= 1080 })) {
-            return CaptureFormatSelection(
-                format: format,
-                targetFPS: 120,
-                reason: "best_available_120fps_format"
-            )
+        if let selection = bestHighFPSSelection(from: candidates, targetFPS: preferredTargetFPS) {
+            return selection
+        }
+
+        if !frameRatesMatch(preferredTargetFPS, 120),
+           let selection = bestHighFPSSelection(from: candidates, targetFPS: 120) {
+            return selection
         }
 
         if let format = bestFormat(from: candidates.filter({ $0.width >= 3840 && $0.height >= 2160 && $0.maxFPS >= 60 })) {
@@ -52,8 +59,26 @@ struct CaptureFormatSelector {
         }.first
     }
 
-    private func best120FPSFormat(from formats: [CaptureFormatOption]) -> CaptureFormatOption? {
-        let targetFPS = 120.0
+    private func bestHighFPSSelection(from formats: [CaptureFormatOption], targetFPS: Double) -> CaptureFormatSelection? {
+        guard targetFPS.isFinite, targetFPS > 0 else {
+            return nil
+        }
+
+        guard let format = bestPreferredFPSFormat(
+            from: formats.filter { $0.maxFPS >= targetFPS && $0.width >= 1920 && $0.height >= 1080 },
+            targetFPS: targetFPS
+        ) else {
+            return nil
+        }
+
+        return CaptureFormatSelection(
+            format: format,
+            targetFPS: targetFPS,
+            reason: "best_available_\(formattedFPS(targetFPS))fps_format"
+        )
+    }
+
+    private func bestPreferredFPSFormat(from formats: [CaptureFormatOption], targetFPS: Double) -> CaptureFormatOption? {
         return formats.sorted { lhs, rhs in
             let lhsExactTarget = frameRatesMatch(lhs.maxFPS, targetFPS)
             let rhsExactTarget = frameRatesMatch(rhs.maxFPS, targetFPS)
@@ -77,6 +102,15 @@ struct CaptureFormatSelector {
 
     private func frameRatesMatch(_ lhs: Double, _ rhs: Double) -> Bool {
         abs(lhs - rhs) <= 0.01
+    }
+
+    private func formattedFPS(_ fps: Double) -> String {
+        let rounded = fps.rounded()
+        if frameRatesMatch(fps, rounded) {
+            return String(Int(rounded))
+        }
+
+        return String(format: "%.2f", fps)
     }
 }
 

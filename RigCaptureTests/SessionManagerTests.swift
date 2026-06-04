@@ -35,6 +35,11 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertEqual(session.cameraParamsURL.lastPathComponent, "camera_params.jsonl")
         XCTAssertEqual(session.manifest.status, "recording")
         XCTAssertEqual(session.manifest.captureMode, "manual_high_fps")
+        XCTAssertEqual(session.manifest.cameraID, "iphone_00")
+        XCTAssertNil(session.manifest.rigID)
+        XCTAssertEqual(session.manifest.sync.status, "not_configured")
+        XCTAssertEqual(session.manifest.sync.source, "none")
+        XCTAssertNil(session.manifest.sync.timeModelID)
         XCTAssertEqual(session.manifest.schemaVersion, 1)
         XCTAssertEqual(session.manifest.appVersion, "0.1.0")
         XCTAssertEqual(session.manifest.warnings, [])
@@ -67,5 +72,11 @@ final class SessionManagerTests: XCTestCase {
         let contents = try String(contentsOf: session.manifestURL, encoding: .utf8)
         XCTAssertTrue(contents.contains("\n"))
         XCTAssertLessThan(contents.firstRange(of: "\"app_version\"")!.lowerBound, contents.firstRange(of: "\"capture_mode\"")!.lowerBound)
+        XCTAssertTrue(contents.contains("\"camera_id\" : \"iphone_00\""))
+        XCTAssertTrue(contents.contains("\"rig_id\" : null"))
+        XCTAssertTrue(contents.contains("\"sync\" : {"))
+        XCTAssertTrue(contents.contains("\"source\" : \"none\""))
+        XCTAssertTrue(contents.contains("\"status\" : \"not_configured\""))
+        XCTAssertTrue(contents.contains("\"time_model_id\" : null"))
     }
 }

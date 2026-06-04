@@ -2,7 +2,22 @@
 
 Date: 2026-06-04
 
-Status: design approved for documentation; implementation plan not started.
+Status: implementation in progress. Phase 1 is validated; Phase 2 has a stable 1080p/120 fps baseline on two real iPhones. Phase 3 LED timecode work is next.
+
+## Current Implementation Progress
+
+As of 2026-06-04:
+
+| Area | Current Result | Notes |
+|---|---|---|
+| Data integrity | Passed on real-device sessions | `video.mp4`, `frames.jsonl`, `imu.jsonl`, `audio.m4a`, `camera_params.jsonl`, `device_capabilities.json`, and `session.json` are present and validated. |
+| iPhone 12 mini baseline | 1920x1080 H.264, about 119.86 fps, 1527 frames over about 12.74 s | IMU about 99.84 Hz; audio AAC mono 44.1 kHz; one opening interval around 25 ms should be removed during export/postprocess. |
+| iPhone 17 baseline | 1920x1080 H.264, about 119.93 fps, 1530 frames over about 12.76 s | IMU about 99.89 Hz; audio AAC mono 44.1 kHz; one opening interval around 25 ms should be removed during export/postprocess. |
+| Camera controls | Manual exposure, white balance, focus, and zoom are locked for capture | Tested around ISO 50, shutter about 1/240 s, locked white balance, lens position 1.0, zoom 1.0x. |
+| 240 fps | Deferred | Current priority is stable 1080p/120 fps. 240 fps remains important for stricter residual targets, but needs a separate thermal/drop-frame validation pass. |
+| Sync metadata | Initial manifest schema groundwork | Sessions should carry `camera_id`, optional `rig_id`, and initial `sync` fields so LED/audio postprocess can later write fitted time models. |
+
+Postprocess rule for the current stable 120 fps baseline: discard the known opening write-start interval before computing the stable-frame timing summary and before exporting 4DGS-ready frames.
 
 ## 1. Goal
 
@@ -373,11 +388,12 @@ Practical guidance:
 
 Recommended next implementation target:
 
-1. Add warm-up / pre-roll to avoid startup frame gaps.
-2. Add a 240 fps capture mode and real-device validation.
+1. Keep the 1080p/120 fps app path as the stable baseline for multi-iPhone tests.
+2. Extend session metadata with `camera_id`, `rig_id`, and sync fields.
 3. Build a two-iPhone LED visual timecode prototype.
 4. Add a simple postprocess that extracts LED ROI brightness and fits linear time offset.
-5. Extend session metadata with `camera_id`, `rig_id`, and sync fields.
+5. Add a synchronized export step that drops warm-up/opening intervals and emits per-frame `global_time`, residual, and confidence.
+6. Revisit 240 fps only after the 120 fps LED-sync pipeline is producing measurable residuals.
 
 After those steps, the project can evaluate whether LED-only sync already reaches the required timing quality before adding PCM/chirp audio.
 
