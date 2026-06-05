@@ -9,6 +9,7 @@ struct CaptureConfig: Codable, Equatable {
     let requestedWhiteBalanceTint: Double?
     let requestedLensPosition: Double?
     let zoomFactor: Double
+    let autoParameterSettleDurationSeconds: Double
 
     enum CodingKeys: String, CodingKey {
         case selectedFormat = "selected_format"
@@ -19,6 +20,7 @@ struct CaptureConfig: Codable, Equatable {
         case requestedWhiteBalanceTint = "requested_white_balance_tint"
         case requestedLensPosition = "requested_lens_position"
         case zoomFactor = "zoom_factor"
+        case autoParameterSettleDurationSeconds = "auto_parameter_settle_duration_seconds"
     }
 
     static func manualHighFPSDefault(
@@ -28,12 +30,13 @@ struct CaptureConfig: Codable, Equatable {
         CaptureConfig(
             selectedFormat: selectedFormat,
             targetFPS: targetFPS,
-            requestedISO: 100,
-            requestedExposureDurationSeconds: 1.0 / max(targetFPS * 2.0, 1),
+            requestedISO: nil,
+            requestedExposureDurationSeconds: nil,
             requestedWhiteBalanceTemperature: nil,
             requestedWhiteBalanceTint: nil,
             requestedLensPosition: nil,
-            zoomFactor: 1.0
+            zoomFactor: 1.0,
+            autoParameterSettleDurationSeconds: 1.5
         )
     }
 }

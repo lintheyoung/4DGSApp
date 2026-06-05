@@ -159,6 +159,12 @@ final class ManualCameraController: NSObject, ObservableObject {
             cameraParamWriter = try JSONLWriter(url: files.cameraParamsURL)
             try videoWriter.start(url: files.videoURL, width: config.selectedFormat.width, height: config.selectedFormat.height)
 
+            targetFrameDuration = 1.0 / max(config.targetFPS, 1)
+            session.startRunning()
+            print("[RigCapture] capture session started; settling auto parameters for \(config.autoParameterSettleDurationSeconds)s")
+            try await settleAutoParametersIfNeeded(durationSeconds: config.autoParameterSettleDurationSeconds)
+            guard !didBeginStopping else { return }
+
             let applied = try parameterController.applyParameters(to: device, config: config, elapsedSeconds: 0)
             try appendCameraParam(applied.record)
             latestCameraParam = applied.record
@@ -168,9 +174,7 @@ final class ManualCameraController: NSObject, ObservableObject {
             try sessionManager.writeManifest(manifest, to: files.manifestURL)
             captureFiles?.manifest = manifest
 
-            targetFrameDuration = 1.0 / max(config.targetFPS, 1)
             setSampleAcceptance(true)
-            session.startRunning()
             print("[RigCapture] capture session started; warming up for \(warmupDurationSeconds)s")
         } catch {
             print("[RigCapture] recording start failed: \(error.localizedDescription)")
@@ -612,6 +616,13 @@ final class ManualCameraController: NSObject, ObservableObject {
         if let appendError {
             throw appendError
         }
+    }
+
+    private func settleAutoParametersIfNeeded(durationSeconds: Double) async throws {
+        guard durationSeconds.isFinite, durationSeconds > 0 else { return }
+
+        let nanoseconds = UInt64(durationSeconds * 1_000_000_000)
+        try await Task.sleep(nanoseconds: nanoseconds)
     }
 
     private func closeJSONLWriters(into warnings: inout [String]) -> RecordingCountersSnapshot {

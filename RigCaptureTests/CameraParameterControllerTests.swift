@@ -16,7 +16,7 @@ final class CameraParameterControllerTests: XCTestCase {
 }
 
 final class CaptureConfigDefaultsTests: XCTestCase {
-    func testManualHighFPSDefaultUsesISO100WithHalfFrameShutter() {
+    func testManualHighFPSDefaultSettlesAutoParametersBeforeLocking() {
         let selectedFormat = CaptureFormatOption(
             cameraPosition: "front",
             lens: "wide",
@@ -36,8 +36,9 @@ final class CaptureConfigDefaultsTests: XCTestCase {
 
         XCTAssertEqual(config.selectedFormat, selectedFormat)
         XCTAssertEqual(config.targetFPS, 120)
-        XCTAssertEqual(config.requestedISO, 100)
-        XCTAssertEqual(config.requestedExposureDurationSeconds ?? 0, 1.0 / 240.0, accuracy: 1e-12)
+        XCTAssertNil(config.requestedISO)
+        XCTAssertNil(config.requestedExposureDurationSeconds)
+        XCTAssertEqual(config.autoParameterSettleDurationSeconds, 1.5)
         XCTAssertNil(config.requestedWhiteBalanceTemperature)
         XCTAssertNil(config.requestedWhiteBalanceTint)
         XCTAssertNil(config.requestedLensPosition)
