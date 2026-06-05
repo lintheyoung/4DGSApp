@@ -347,9 +347,9 @@ final class ManualCameraController: NSObject, ObservableObject {
 
     private func selectedDevice(for option: CaptureFormatOption) -> AVCaptureDevice? {
         let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera],
+            deviceTypes: CaptureCameraDiscoveryPreference.deviceTypes,
             mediaType: .video,
-            position: .back
+            position: CaptureCameraDiscoveryPreference.position
         )
 
         if let uniqueID = option.deviceUniqueID {
@@ -360,7 +360,7 @@ final class ManualCameraController: NSObject, ObservableObject {
             lensName(device.deviceType) == option.lens && cameraPositionName(device.position) == option.cameraPosition
         }
 
-        return matchingLens ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+        return matchingLens ?? CaptureCameraDiscoveryPreference.defaultDevice()
     }
 
     private func selectedFormat(
@@ -745,6 +745,8 @@ final class ManualCameraController: NSObject, ObservableObject {
             return "ultra_wide"
         case .builtInTelephotoCamera:
             return "telephoto"
+        case .builtInTrueDepthCamera:
+            return "true_depth"
         default:
             return deviceType.rawValue
         }

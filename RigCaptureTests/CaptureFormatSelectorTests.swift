@@ -1,8 +1,30 @@
+import AVFoundation
 import CoreMedia
 import XCTest
 @testable import RigCapture
 
 final class CaptureFormatSelectorTests: XCTestCase {
+    func testDefaultSelectorPrefersFront120FPSForFrontCameraTestBuild() {
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(cameraPosition: "back", lens: "wide", width: 1920, height: 1080, maxFPS: 120),
+            format(cameraPosition: "front", lens: "true_depth", width: 1920, height: 1080, maxFPS: 120)
+        ])
+
+        XCTAssertEqual(selection?.format.cameraPosition, "front")
+        XCTAssertEqual(selection?.format.lens, "true_depth")
+        XCTAssertEqual(selection?.targetFPS, 120)
+        XCTAssertEqual(selection?.reason, "best_available_120fps_format")
+    }
+
+    func testDefaultSelectorDoesNotFallBackTo60FPSForFrontCameraTestBuild() {
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(cameraPosition: "front", lens: "true_depth", width: 1920, height: 1080, maxFPS: 60),
+            format(cameraPosition: "back", lens: "wide", width: 1920, height: 1080, maxFPS: 120)
+        ])
+
+        XCTAssertNil(selection)
+    }
+
     func testPrefers120FPSOver4K60() {
         let selection = CaptureFormatSelector().selectBestFormat(from: [
             format(width: 3840, height: 2160, maxFPS: 60),
@@ -16,7 +38,7 @@ final class CaptureFormatSelectorTests: XCTestCase {
     }
 
     func testFallsBackTo4K60When120Unavailable() {
-        let selection = CaptureFormatSelector().selectBestFormat(from: [
+        let selection = CaptureFormatSelector(allowLowerFPSFallback: true).selectBestFormat(from: [
             format(width: 1920, height: 1080, maxFPS: 30),
             format(width: 3840, height: 2160, maxFPS: 60)
         ])
@@ -117,8 +139,8 @@ final class CaptureFormatSelectorTests: XCTestCase {
     }
 
     private func format(
-        cameraPosition: String = "back",
-        lens: String = "wide",
+        cameraPosition: String = "front",
+        lens: String = "true_depth",
         width: Int,
         height: Int,
         minFPS: Double = 30,
@@ -216,6 +238,16 @@ final class CaptureFormatIdentityTests: XCTestCase {
                 optionMinFPS: 1,
                 optionMaxFPS: 60
             )
+        )
+    }
+}
+
+final class CaptureCameraDiscoveryPreferenceTests: XCTestCase {
+    func testFrontCameraTestBuildUsesFrontTrueDepthDiscovery() {
+        XCTAssertEqual(CaptureCameraDiscoveryPreference.position, .front)
+        XCTAssertEqual(
+            CaptureCameraDiscoveryPreference.deviceTypes,
+            [.builtInTrueDepthCamera, .builtInWideAngleCamera]
         )
     }
 }

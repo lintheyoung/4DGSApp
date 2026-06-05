@@ -8,14 +8,24 @@ struct CaptureFormatSelection: Equatable {
 
 struct CaptureFormatSelector {
     private let preferredTargetFPS: Double
+    private let preferredCameraPosition: String
+    private let allowLowerFPSFallback: Bool
 
-    init(preferredTargetFPS: Double = 120) {
+    init(
+        preferredTargetFPS: Double = 120,
+        preferredCameraPosition: String = "front",
+        allowLowerFPSFallback: Bool = false
+    ) {
         self.preferredTargetFPS = preferredTargetFPS
+        self.preferredCameraPosition = preferredCameraPosition
+        self.allowLowerFPSFallback = allowLowerFPSFallback
     }
 
     func selectBestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatSelection? {
-        let backFormats = formats.filter { $0.cameraPosition == "back" }
-        let candidates = backFormats.isEmpty ? formats : backFormats
+        let candidates = formats.filter { $0.cameraPosition == preferredCameraPosition }
+        guard !candidates.isEmpty else {
+            return nil
+        }
 
         if let selection = bestHighFPSSelection(from: candidates, targetFPS: preferredTargetFPS) {
             return selection
@@ -24,6 +34,10 @@ struct CaptureFormatSelector {
         if !frameRatesMatch(preferredTargetFPS, 120),
            let selection = bestHighFPSSelection(from: candidates, targetFPS: 120) {
             return selection
+        }
+
+        guard allowLowerFPSFallback else {
+            return nil
         }
 
         if let format = bestFormat(from: candidates.filter({ $0.width >= 3840 && $0.height >= 2160 && $0.maxFPS >= 60 })) {

@@ -4,6 +4,19 @@ import CoreMotion
 import Foundation
 import UIKit
 
+enum CaptureCameraDiscoveryPreference {
+    static let position: AVCaptureDevice.Position = .front
+    static let deviceTypes: [AVCaptureDevice.DeviceType] = [
+        .builtInTrueDepthCamera,
+        .builtInWideAngleCamera
+    ]
+
+    static func defaultDevice() -> AVCaptureDevice? {
+        AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: position) ??
+            AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+    }
+}
+
 struct DeviceCapabilityScanner {
     func scan() -> DeviceCapabilities {
         DeviceCapabilities(
@@ -21,13 +34,9 @@ struct DeviceCapabilityScanner {
 
     private func scanCameraFormats() -> [CaptureFormatOption] {
         let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [
-                .builtInWideAngleCamera,
-                .builtInUltraWideCamera,
-                .builtInTelephotoCamera
-            ],
+            deviceTypes: CaptureCameraDiscoveryPreference.deviceTypes,
             mediaType: .video,
-            position: .back
+            position: CaptureCameraDiscoveryPreference.position
         )
 
         return discovery.devices.flatMap { device in
@@ -90,6 +99,8 @@ struct DeviceCapabilityScanner {
             return "ultra_wide"
         case .builtInTelephotoCamera:
             return "telephoto"
+        case .builtInTrueDepthCamera:
+            return "true_depth"
         default:
             return deviceType.rawValue
         }
