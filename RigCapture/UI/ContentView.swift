@@ -205,15 +205,9 @@ struct ContentView: View {
             print("[RigCapture] start ignored; readiness guard failed")
             return
         }
-        let config = CaptureConfig(
+        let config = CaptureConfig.manualHighFPSDefault(
             selectedFormat: selection.format,
-            targetFPS: selection.targetFPS,
-            requestedISO: nil,
-            requestedExposureDurationSeconds: 1.0 / max(selection.targetFPS * 2.0, 1),
-            requestedWhiteBalanceTemperature: nil,
-            requestedWhiteBalanceTint: nil,
-            requestedLensPosition: nil,
-            zoomFactor: 1.0
+            targetFPS: selection.targetFPS
         )
 
         Task {

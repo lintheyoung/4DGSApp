@@ -20,4 +20,20 @@ struct CaptureConfig: Codable, Equatable {
         case requestedLensPosition = "requested_lens_position"
         case zoomFactor = "zoom_factor"
     }
+
+    static func manualHighFPSDefault(
+        selectedFormat: CaptureFormatOption,
+        targetFPS: Double
+    ) -> CaptureConfig {
+        CaptureConfig(
+            selectedFormat: selectedFormat,
+            targetFPS: targetFPS,
+            requestedISO: 100,
+            requestedExposureDurationSeconds: 1.0 / max(targetFPS * 2.0, 1),
+            requestedWhiteBalanceTemperature: nil,
+            requestedWhiteBalanceTint: nil,
+            requestedLensPosition: nil,
+            zoomFactor: 1.0
+        )
+    }
 }
