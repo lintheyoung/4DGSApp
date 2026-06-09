@@ -77,6 +77,11 @@ struct SynchronizedRecordingSchedule: Codable, Equatable {
     }
 }
 
+struct SynchronizedRecordingRequest: Equatable {
+    let schedule: SynchronizedRecordingSchedule
+    let clockSnapshot: SyncClockSnapshot
+}
+
 struct SynchronizedRecordingScheduler {
     let minimumLeadSeconds: Double
     let slotIntervalSeconds: Double

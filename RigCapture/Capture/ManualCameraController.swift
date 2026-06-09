@@ -131,6 +131,10 @@ final class ManualCameraController: NSObject, ObservableObject {
     private var warmupGate = RecordingWarmupGate(warmupDurationSeconds: 0.5)
     private var didStartRecordingOutputs = false
     private var configurationWarnings: [String] = []
+    private var syncClockProvider: SyncClockProvider = LocalHostClockProvider()
+    private var synchronizedRequest: SynchronizedRecordingRequest?
+    private var scheduledCaptureGate: ScheduledCaptureGate?
+    private var scheduledStopRequested = false
 
     override init() {
         encoder = JSONEncoder()
@@ -143,8 +147,27 @@ final class ManualCameraController: NSObject, ObservableObject {
     }
 
     @MainActor
+    func setSyncClockProvider(_ provider: SyncClockProvider) {
+        syncClockProvider = provider
+    }
+
+    @MainActor
+    func startScheduled(
+        config: CaptureConfig,
+        selectionReason: String,
+        request: SynchronizedRecordingRequest
+    ) async {
+        synchronizedRequest = request
+        scheduledCaptureGate = ScheduledCaptureGate(schedule: request.schedule)
+        await start(config: config, selectionReason: selectionReason)
+    }
+
+    @MainActor
     func start(config: CaptureConfig, selectionReason: String) async {
         guard canStartFromCurrentState else { return }
+        if synchronizedRequest == nil {
+            clearScheduledRecordingState()
+        }
 
         state = .preparing
         resetSessionStateForStart()
@@ -160,11 +183,18 @@ final class ManualCameraController: NSObject, ObservableObject {
             }
             print("[RigCapture] camera session configured")
 
+            let syncMetadata = synchronizedRequest.map {
+                SessionManifest.Sync.peerClockScheduled(
+                    clock: $0.clockSnapshot,
+                    schedule: $0.schedule
+                )
+            } ?? .notConfigured
             let files = try sessionManager.createSession(
                 deviceLabel: "iphone_00",
                 selectedFormat: config.selectedFormat,
                 targetFPS: config.targetFPS,
-                selectionReason: selectionReason
+                selectionReason: selectionReason,
+                sync: syncMetadata
             )
             captureFiles = files
             activeDevice = device
@@ -272,6 +302,7 @@ final class ManualCameraController: NSObject, ObservableObject {
         finalizingFailure = nil
         didBeginStopping = false
         didRequestFailureStop = false
+        scheduledStopRequested = false
         configurationWarnings = []
 
         metadataQueue.sync {
@@ -286,13 +317,15 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
 
         videoQueue.sync {
-            warmupGate = RecordingWarmupGate(warmupDurationSeconds: warmupDurationSeconds)
+            let activeWarmupDuration = synchronizedRequest == nil ? warmupDurationSeconds : 0
+            warmupGate = RecordingWarmupGate(warmupDurationSeconds: activeWarmupDuration)
             didStartRecordingOutputs = false
         }
     }
 
     @MainActor
     private func failDuringStart(_ error: Error) async {
+        defer { clearScheduledRecordingState() }
         finalizingFailure = RecordingFinalizationFailure(component: "recording", message: error.localizedDescription)
         var warnings: [String] = ["start_failed: \(error.localizedDescription)"]
         stopCaptureSessionForFinalization()
@@ -798,6 +831,8 @@ final class ManualCameraController: NSObject, ObservableObject {
 
     @MainActor
     private func finishManifest(extraWarnings: [String], counters: RecordingCountersSnapshot) {
+        defer { clearScheduledRecordingState() }
+
         guard var files = captureFiles else {
             let failure = finalizingFailure ?? RecordingFinalizationFailure(component: "recording", message: "No session manifest was created")
             state = .failed(component: failure.component, message: failure.message)
@@ -831,6 +866,13 @@ final class ManualCameraController: NSObject, ObservableObject {
         } else {
             state = .completed(sessionURL: files.directoryURL)
         }
+    }
+
+    @MainActor
+    private func clearScheduledRecordingState() {
+        synchronizedRequest = nil
+        scheduledCaptureGate = nil
+        scheduledStopRequested = false
     }
 
     private func writeDeviceCapabilities(_ capabilities: DeviceCapabilities, to url: URL) throws {
@@ -911,6 +953,20 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, 
         let ptsSeconds = CMTimeGetSeconds(pts)
         let hostTimeSeconds = CACurrentMediaTime()
         let depthSnapshot = depthSampleSnapshot(from: synchronizedDepth, fallbackPTSSeconds: ptsSeconds)
+        let syncSnapshot = synchronizedRequest == nil ? nil : syncClockProvider.snapshot()
+        let peerClockTimeNs = syncSnapshot?.capturedAtPeerClockNs
+
+        if let scheduledCaptureGate, let peerClockTimeNs {
+            switch scheduledCaptureGate.decision(forPeerClockTimeNs: peerClockTimeNs) {
+            case .waitForStart:
+                return
+            case .record:
+                break
+            case .stop:
+                requestScheduledStopIfNeeded()
+                return
+            }
+        }
 
         switch warmupGate.recordingDecision(
             ptsSeconds: ptsSeconds,
@@ -943,6 +999,11 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, 
 
         let duration = CMSampleBufferGetDuration(sampleBuffer)
         let durationSeconds = duration.isValid ? CMTimeGetSeconds(duration) : 0
+        let scheduledStartPeerClockNs = synchronizedRequest?.schedule.scheduledStartPeerClockNs
+        let syncTimeFromStartSeconds = peerClockTimeNs.flatMap {
+            scheduledCaptureGate?.elapsedSeconds(forPeerClockTimeNs: $0)
+        }
+        let framePeerClockTimeNs = synchronizedRequest == nil ? nil : peerClockTimeNs
 
         metadataQueue.async { [weak self] in
             guard let self else { return }
@@ -964,7 +1025,10 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, 
                 frameID: frameID,
                 ptsSeconds: ptsSeconds,
                 hostTimeSeconds: hostTimeSeconds,
-                durationSeconds: durationSeconds
+                durationSeconds: durationSeconds,
+                peerClockTimeNs: framePeerClockTimeNs,
+                scheduledStartPeerClockNs: scheduledStartPeerClockNs,
+                syncTimeFromStartSeconds: syncTimeFromStartSeconds
             )
 
             do {
@@ -1000,6 +1064,14 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, 
                 self.frameCount = publishedFrameCount
                 self.droppedFrameEstimate = publishedDroppedEstimate
             }
+        }
+    }
+
+    private func requestScheduledStopIfNeeded() {
+        guard !scheduledStopRequested else { return }
+        scheduledStopRequested = true
+        DispatchQueue.main.async { [weak self] in
+            self?.stop()
         }
     }
 
