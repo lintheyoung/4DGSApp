@@ -128,13 +128,16 @@ final class ManualCameraController: NSObject, ObservableObject {
     private var didRequestFailureStop = false
     private var isAcceptingSamples = false
     private let warmupDurationSeconds = 0.5
+    private let synchronizedOutputPrewarmLeadSeconds = 0.75
     private var warmupGate = RecordingWarmupGate(warmupDurationSeconds: 0.5)
     private var didStartRecordingOutputs = false
+    private var didPublishRecordingStart = false
     private var configurationWarnings: [String] = []
     private var syncClockProvider: SyncClockProvider = LocalHostClockProvider()
     private var synchronizedRequest: SynchronizedRecordingRequest?
     private var scheduledCaptureGate: ScheduledCaptureGate?
     private var scheduledStopRequested = false
+    private var scheduledOutputPrewarmTask: Task<Void, Never>?
 
     override init() {
         encoder = JSONEncoder()
@@ -221,6 +224,7 @@ final class ManualCameraController: NSObject, ObservableObject {
             try sessionManager.writeManifest(manifest, to: files.manifestURL)
             captureFiles?.manifest = manifest
 
+            scheduleSynchronizedOutputPrewarmIfNeeded()
             setSampleAcceptance(true)
             print("[RigCapture] capture session started; warming up for \(warmupDurationSeconds)s")
         } catch {
@@ -233,6 +237,8 @@ final class ManualCameraController: NSObject, ObservableObject {
     func stop() {
         guard !didBeginStopping else { return }
         didBeginStopping = true
+        scheduledOutputPrewarmTask?.cancel()
+        scheduledOutputPrewarmTask = nil
         print("[RigCapture] recording stop entered")
 
         if case .recording = state {
@@ -288,6 +294,8 @@ final class ManualCameraController: NSObject, ObservableObject {
     private func resetSessionStateForStart() {
         cameraSnapshotTimer?.invalidate()
         cameraSnapshotTimer = nil
+        scheduledOutputPrewarmTask?.cancel()
+        scheduledOutputPrewarmTask = nil
         outputSynchronizer?.setDelegate(nil, queue: nil)
         outputSynchronizer = nil
         output.setSampleBufferDelegate(nil, queue: nil)
@@ -320,6 +328,7 @@ final class ManualCameraController: NSObject, ObservableObject {
             let activeWarmupDuration = synchronizedRequest == nil ? warmupDurationSeconds : 0
             warmupGate = RecordingWarmupGate(warmupDurationSeconds: activeWarmupDuration)
             didStartRecordingOutputs = false
+            didPublishRecordingStart = false
         }
     }
 
@@ -684,7 +693,7 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
     }
 
-    private func ensureRecordingOutputsStarted() throws {
+    private func startRecordingSidecarsIfNeeded() throws {
         guard !didStartRecordingOutputs else { return }
         guard let files = captureFiles else {
             throw ManualCameraStartError.noActiveSessionFiles
@@ -693,6 +702,11 @@ final class ManualCameraController: NSObject, ObservableObject {
         try motionLogger.start(url: files.imuURL)
         try audioRecorder.start(url: files.audioURL)
         didStartRecordingOutputs = true
+    }
+
+    private func publishRecordingStartIfNeeded() {
+        guard !didPublishRecordingStart else { return }
+        didPublishRecordingStart = true
 
         let recordingStartedAt = Date()
         DispatchQueue.main.async { [weak self] in
@@ -700,6 +714,43 @@ final class ManualCameraController: NSObject, ObservableObject {
             self.startedAt = recordingStartedAt
             self.state = .recording(startedAt: recordingStartedAt)
             self.startCameraSnapshotTimer()
+        }
+    }
+
+    private func ensureRecordingOutputsStarted() throws {
+        try startRecordingSidecarsIfNeeded()
+        publishRecordingStartIfNeeded()
+    }
+
+    private func scheduleSynchronizedOutputPrewarmIfNeeded() {
+        guard let synchronizedRequest else { return }
+
+        scheduledOutputPrewarmTask?.cancel()
+        let delayNs = SynchronizedOutputPrewarm.delayNs(
+            nowNs: syncClockProvider.nowNs,
+            schedule: synchronizedRequest.schedule,
+            leadSeconds: synchronizedOutputPrewarmLeadSeconds
+        )
+
+        scheduledOutputPrewarmTask = Task { [weak self] in
+            if delayNs > 0 {
+                try? await Task.sleep(nanoseconds: delayNs)
+            }
+            guard !Task.isCancelled else { return }
+            self?.prewarmSynchronizedRecordingOutputs()
+        }
+    }
+
+    private func prewarmSynchronizedRecordingOutputs() {
+        videoQueue.async { [weak self] in
+            guard let self, !self.didBeginStopping else { return }
+            do {
+                try self.startRecordingSidecarsIfNeeded()
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.requestFailureStop(component: "recording_outputs", message: error.localizedDescription)
+                }
+            }
         }
     }
 
@@ -1005,6 +1056,8 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, 
         case .record:
             break
         }
+
+        publishRecordingStartIfNeeded()
 
         do {
             try videoWriter.append(sampleBuffer: sampleBuffer)

@@ -105,4 +105,32 @@ final class SynchronizedRecordingSchedulerTests: XCTestCase {
 
         XCTAssertNil(decoded)
     }
+
+    func testOutputPrewarmTargetSubtractsLeadFromScheduledStart() {
+        let schedule = SynchronizedRecordingSchedule(
+            scheduledStartPeerClockNs: 170_840_000_000_000,
+            scheduledStopPeerClockNs: 170_850_000_000_000,
+            slotID: 17_084,
+            durationSeconds: 10
+        )
+
+        XCTAssertEqual(
+            SynchronizedOutputPrewarm.targetPeerClockNs(for: schedule, leadSeconds: 0.75),
+            170_839_250_000_000
+        )
+    }
+
+    func testOutputPrewarmDelayClampsWhenPrewarmTimeHasPassed() {
+        let schedule = SynchronizedRecordingSchedule(
+            scheduledStartPeerClockNs: 170_840_000_000_000,
+            scheduledStopPeerClockNs: 170_850_000_000_000,
+            slotID: 17_084,
+            durationSeconds: 10
+        )
+
+        XCTAssertEqual(
+            SynchronizedOutputPrewarm.delayNs(nowNs: 170_839_500_000_000, schedule: schedule, leadSeconds: 0.75),
+            0
+        )
+    }
 }

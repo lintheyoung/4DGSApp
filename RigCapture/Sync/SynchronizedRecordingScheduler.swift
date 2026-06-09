@@ -124,6 +124,37 @@ enum SynchronizedRecordingCommandCodec {
     }
 }
 
+enum SynchronizedOutputPrewarm {
+    static func targetPeerClockNs(
+        for schedule: SynchronizedRecordingSchedule,
+        leadSeconds: Double
+    ) -> UInt64 {
+        guard leadSeconds.isFinite, leadSeconds > 0 else {
+            return schedule.scheduledStartPeerClockNs
+        }
+
+        let leadNs = UInt64((leadSeconds * 1_000_000_000).rounded())
+        guard schedule.scheduledStartPeerClockNs > leadNs else {
+            return 0
+        }
+
+        return schedule.scheduledStartPeerClockNs - leadNs
+    }
+
+    static func delayNs(
+        nowNs: UInt64,
+        schedule: SynchronizedRecordingSchedule,
+        leadSeconds: Double
+    ) -> UInt64 {
+        let targetNs = targetPeerClockNs(for: schedule, leadSeconds: leadSeconds)
+        guard targetNs > nowNs else {
+            return 0
+        }
+
+        return targetNs - nowNs
+    }
+}
+
 struct SynchronizedRecordingScheduler {
     let minimumLeadSeconds: Double
     let slotIntervalSeconds: Double
