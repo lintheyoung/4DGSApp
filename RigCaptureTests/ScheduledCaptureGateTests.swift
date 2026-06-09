@@ -55,4 +55,52 @@ final class ScheduledCaptureGateTests: XCTestCase {
 
         XCTAssertEqual(gate.elapsedSeconds(forPeerClockTimeNs: 12_500_000_000), 2.5)
     }
+
+    func testEstimatesSamplePeerClockTimeFromCallbackLag() {
+        let timing = ScheduledSampleTiming(
+            callbackPeerClockTimeNs: 10_030_000_000,
+            samplePTSSeconds: 100.0,
+            hostTimeSeconds: 100.020
+        )
+
+        XCTAssertEqual(timing.estimatedSamplePeerClockTimeNs, 10_010_000_000)
+    }
+
+    func testUsesSampleTimeForStartDecisionInsteadOfCallbackTime() {
+        let gate = ScheduledCaptureGate(
+            schedule: SynchronizedRecordingSchedule(
+                scheduledStartPeerClockNs: 10_000_000_000,
+                scheduledStopPeerClockNs: 15_000_000_000,
+                slotID: 1,
+                durationSeconds: 5
+            )
+        )
+        let timing = ScheduledSampleTiming(
+            callbackPeerClockTimeNs: 10_010_000_000,
+            samplePTSSeconds: 100.0,
+            hostTimeSeconds: 100.020
+        )
+
+        XCTAssertEqual(gate.decision(forSampleTiming: timing), .waitForStart)
+        XCTAssertEqual(gate.elapsedSeconds(forSampleTiming: timing), 0)
+    }
+
+    func testUsesSampleTimeForElapsedSeconds() {
+        let gate = ScheduledCaptureGate(
+            schedule: SynchronizedRecordingSchedule(
+                scheduledStartPeerClockNs: 10_000_000_000,
+                scheduledStopPeerClockNs: 15_000_000_000,
+                slotID: 1,
+                durationSeconds: 5
+            )
+        )
+        let timing = ScheduledSampleTiming(
+            callbackPeerClockTimeNs: 10_080_000_000,
+            samplePTSSeconds: 100.0,
+            hostTimeSeconds: 100.020
+        )
+
+        XCTAssertEqual(gate.decision(forSampleTiming: timing), .record)
+        XCTAssertEqual(gate.elapsedSeconds(forSampleTiming: timing), 0.060, accuracy: 0.000001)
+    }
 }

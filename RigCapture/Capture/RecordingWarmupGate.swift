@@ -3,6 +3,7 @@ import Foundation
 enum RecordingWarmupDecision: Equatable {
     case discard
     case startOutputsAndDiscard
+    case startOutputsAndRecord
     case record
 }
 
@@ -40,9 +41,8 @@ struct RecordingWarmupGate {
         guard warmupDurationSeconds > 0 else {
             isComplete = true
             guard outputsStarted else {
-                discardedFrameCount += 1
                 discardedDurationSeconds = 0
-                return .startOutputsAndDiscard
+                return .startOutputsAndRecord
             }
             return .record
         }

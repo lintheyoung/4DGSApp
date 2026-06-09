@@ -71,4 +71,17 @@ final class RecordingWarmupGateTests: XCTestCase {
         XCTAssertEqual(gate.discardedDurationSeconds, 0.5, accuracy: 0.0001)
         XCTAssertTrue(gate.isComplete)
     }
+
+    func testDisabledWarmupStartsOutputsAndRecordsFirstSample() {
+        var gate = RecordingWarmupGate(warmupDurationSeconds: 0)
+
+        XCTAssertEqual(
+            gate.recordingDecision(ptsSeconds: 10.0, hostTimeSeconds: 10.02, outputsStarted: false),
+            .startOutputsAndRecord
+        )
+
+        XCTAssertEqual(gate.discardedFrameCount, 0)
+        XCTAssertEqual(gate.discardedDurationSeconds, 0)
+        XCTAssertTrue(gate.isComplete)
+    }
 }

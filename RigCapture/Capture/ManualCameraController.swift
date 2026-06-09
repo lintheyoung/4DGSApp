@@ -954,10 +954,19 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, 
         let hostTimeSeconds = CACurrentMediaTime()
         let depthSnapshot = depthSampleSnapshot(from: synchronizedDepth, fallbackPTSSeconds: ptsSeconds)
         let syncSnapshot = synchronizedRequest == nil ? nil : syncClockProvider.snapshot()
+        let syncSnapshotHostTimeSeconds = syncSnapshot == nil ? nil : CACurrentMediaTime()
         let peerClockTimeNs = syncSnapshot?.capturedAtPeerClockNs
+        let scheduledSampleTiming = peerClockTimeNs.map {
+            ScheduledSampleTiming(
+                callbackPeerClockTimeNs: $0,
+                samplePTSSeconds: ptsSeconds,
+                hostTimeSeconds: syncSnapshotHostTimeSeconds ?? hostTimeSeconds
+            )
+        }
+        let framePeerClockTimeNs = synchronizedRequest == nil ? nil : scheduledSampleTiming?.estimatedSamplePeerClockTimeNs
 
-        if let scheduledCaptureGate, let peerClockTimeNs {
-            switch scheduledCaptureGate.decision(forPeerClockTimeNs: peerClockTimeNs) {
+        if let scheduledCaptureGate, let scheduledSampleTiming {
+            switch scheduledCaptureGate.decision(forSampleTiming: scheduledSampleTiming) {
             case .waitForStart:
                 return
             case .record:
@@ -984,6 +993,15 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, 
                 }
             }
             return
+        case .startOutputsAndRecord:
+            do {
+                try ensureRecordingOutputsStarted()
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.requestFailureStop(component: "recording_outputs", message: error.localizedDescription)
+                }
+                return
+            }
         case .record:
             break
         }
@@ -1000,10 +1018,9 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, 
         let duration = CMSampleBufferGetDuration(sampleBuffer)
         let durationSeconds = duration.isValid ? CMTimeGetSeconds(duration) : 0
         let scheduledStartPeerClockNs = synchronizedRequest?.schedule.scheduledStartPeerClockNs
-        let syncTimeFromStartSeconds = peerClockTimeNs.flatMap {
+        let syncTimeFromStartSeconds = framePeerClockTimeNs.flatMap {
             scheduledCaptureGate?.elapsedSeconds(forPeerClockTimeNs: $0)
         }
-        let framePeerClockTimeNs = synchronizedRequest == nil ? nil : peerClockTimeNs
 
         metadataQueue.async { [weak self] in
             guard let self else { return }
