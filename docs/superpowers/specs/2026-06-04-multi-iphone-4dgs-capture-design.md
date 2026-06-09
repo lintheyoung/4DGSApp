@@ -16,6 +16,7 @@ As of 2026-06-04:
 | Camera controls | Manual exposure, white balance, focus, and zoom are locked for capture | Tested around ISO 50, shutter about 1/240 s, locked white balance, lens position 1.0, zoom 1.0x. |
 | 240 fps | Deferred | Current priority is stable 1080p/120 fps. 240 fps remains important for stricter residual targets, but needs a separate thermal/drop-frame validation pass. |
 | Sync metadata | Initial manifest schema groundwork | Sessions should carry `camera_id`, optional `rig_id`, and initial `sync` fields so LED/audio postprocess can later write fitted time models. |
+| PeerClock shared clock | External two-iPhone prototype validated | See `docs/superpowers/specs/2026-06-09-peerclock-two-iphone-time-axis-test.md`. PeerClock can provide an online software shared time axis, but LED/audio postprocess remains required for final sync residuals. |
 
 Postprocess rule for the current stable 120 fps baseline: discard the known opening write-start interval before computing the stable-frame timing summary and before exporting 4DGS-ready frames.
 
