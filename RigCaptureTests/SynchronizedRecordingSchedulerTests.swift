@@ -61,4 +61,48 @@ final class SynchronizedRecordingSchedulerTests: XCTestCase {
         XCTAssertNil(schedule.scheduledStopPeerClockNs)
         XCTAssertNil(schedule.durationSeconds)
     }
+
+    func testSynchronizedRecordingCommandPayloadRoundTrips() throws {
+        let payload = SynchronizedRecordingCommandPayload(
+            commandID: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!,
+            issuedAtPeerClockNs: 101_000_000_000,
+            schedule: SynchronizedRecordingSchedule(
+                scheduledStartPeerClockNs: 120_000_000_000,
+                scheduledStopPeerClockNs: 130_000_000_000,
+                slotID: 12,
+                durationSeconds: 10,
+                minimumLeadSeconds: 10,
+                slotIntervalSeconds: 10
+            )
+        )
+
+        let encoded = try SynchronizedRecordingCommandCodec.encode(payload)
+        let decoded = try SynchronizedRecordingCommandCodec.decode(
+            type: SynchronizedRecordingCommandCodec.commandType,
+            payload: encoded
+        )
+
+        XCTAssertEqual(decoded, payload)
+    }
+
+    func testSynchronizedRecordingCommandIgnoresUnknownCommandType() throws {
+        let payload = SynchronizedRecordingCommandPayload(
+            commandID: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!,
+            issuedAtPeerClockNs: 101_000_000_000,
+            schedule: SynchronizedRecordingSchedule(
+                scheduledStartPeerClockNs: 120_000_000_000,
+                scheduledStopPeerClockNs: 130_000_000_000,
+                slotID: 12,
+                durationSeconds: 10
+            )
+        )
+
+        let encoded = try SynchronizedRecordingCommandCodec.encode(payload)
+        let decoded = try SynchronizedRecordingCommandCodec.decode(
+            type: "com.rigcapture.other",
+            payload: encoded
+        )
+
+        XCTAssertNil(decoded)
+    }
 }

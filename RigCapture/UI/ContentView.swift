@@ -24,6 +24,8 @@ struct ContentView: View {
     @State private var syncSchedule: SynchronizedRecordingSchedule?
     @State private var syncNowNs: UInt64 = 0
     @State private var syncTickerTask: Task<Void, Never>?
+    @State private var syncCommandTask: Task<Void, Never>?
+    @State private var handledSyncCommandIDs = Set<UUID>()
 
     private let scanner = DeviceCapabilityScanner()
     private let diskSpaceMonitor = DiskSpaceMonitor()
@@ -133,9 +135,11 @@ struct ContentView: View {
                     scanDevice()
                 }
                 startSyncClock()
+                startSyncCommandListener()
             }
             .onDisappear {
                 stopSyncClock()
+                stopSyncCommandListener()
             }
             .onChange(of: selectedCaptureMode) { _, _ in
                 scanDevice()
@@ -308,8 +312,8 @@ struct ContentView: View {
         guard !isBusy, canStartRecording, let selection else { return }
 
         let snapshot = syncProvider.snapshot()
-        guard snapshot.status == .synced else {
-            print("[RigCapture] sync arm ignored; PeerClock status=\(snapshot.status)")
+        guard snapshot.status == .synced, snapshot.peerCount > 0 else {
+            print("[RigCapture] sync arm ignored; PeerClock status=\(snapshot.status), peers=\(snapshot.peerCount)")
             return
         }
 
@@ -321,27 +325,34 @@ struct ContentView: View {
             nowNs: snapshot.capturedAtPeerClockNs,
             duration: syncDuration
         )
-        syncSchedule = schedule
-        syncNowNs = snapshot.capturedAtPeerClockNs
-
-        let config = currentManualSettings.captureConfig(
-            selectedFormat: selection.format,
-            targetFPS: selection.targetFPS
+        let payload = SynchronizedRecordingCommandPayload(
+            commandID: UUID(),
+            issuedAtPeerClockNs: snapshot.capturedAtPeerClockNs,
+            schedule: schedule
         )
-        let request = SynchronizedRecordingRequest(
+        handledSyncCommandIDs.insert(payload.commandID)
+        let request = makeScheduledRecordingRequest(
             schedule: schedule,
             clockSnapshot: snapshot
         )
 
         Task {
-            print("[RigCapture] scheduled start task scheduled; slot=\(schedule.slotID)")
-            await camera.startScheduled(
-                config: config,
-                selectionReason: selection.reason,
-                request: request
-            )
+            do {
+                try await syncProvider.broadcastRecordingCommand(payload)
+            } catch {
+                print("[RigCapture] sync command broadcast failed: \(error)")
+                await MainActor.run {
+                    _ = handledSyncCommandIDs.remove(payload.commandID)
+                }
+                return
+            }
+
             await MainActor.run {
-                freeDiskBytes = diskSpaceMonitor.freeBytes()
+                startScheduledRecording(
+                    request: request,
+                    selection: selection,
+                    source: "local command \(payload.commandID.uuidString)"
+                )
             }
         }
     }
@@ -369,11 +380,110 @@ struct ContentView: View {
         }
     }
 
+    private func startSyncCommandListener() {
+        guard syncCommandTask == nil else { return }
+
+        let commands = syncProvider.recordingCommands
+        syncCommandTask = Task {
+            for await (sender, payload) in commands {
+                await MainActor.run {
+                    handleSynchronizedRecordingCommand(payload, sender: sender)
+                }
+            }
+        }
+    }
+
+    private func stopSyncCommandListener() {
+        syncCommandTask?.cancel()
+        syncCommandTask = nil
+    }
+
     private func stopSyncClock() {
         syncTickerTask?.cancel()
         syncTickerTask = nil
         Task {
             await syncProvider.stop()
+        }
+    }
+
+    private func handleSynchronizedRecordingCommand(
+        _ payload: SynchronizedRecordingCommandPayload,
+        sender: String
+    ) {
+        guard !handledSyncCommandIDs.contains(payload.commandID) else {
+            return
+        }
+
+        handledSyncCommandIDs.insert(payload.commandID)
+
+        print("[RigCapture] sync command received from \(sender); command=\(payload.commandID), slot=\(payload.schedule.slotID)")
+        guard !isBusy, !isRecording, canStartRecording, let selection else {
+            print("[RigCapture] sync command ignored; state=\(camera.state), canStart=\(canStartRecording), isBusy=\(isBusy)")
+            return
+        }
+
+        let snapshot = syncProvider.snapshot()
+        guard snapshot.status == .synced, snapshot.peerCount > 0 else {
+            print("[RigCapture] sync command ignored; PeerClock status=\(snapshot.status), peers=\(snapshot.peerCount)")
+            return
+        }
+
+        let minimumLeadNs: UInt64 = 500_000_000
+        guard payload.schedule.scheduledStartPeerClockNs > snapshot.capturedAtPeerClockNs.addingReportingOverflow(minimumLeadNs).partialValue else {
+            print("[RigCapture] sync command ignored; scheduled start is too close or already passed")
+            return
+        }
+
+        if let durationSeconds = payload.schedule.durationSeconds {
+            syncDuration = .seconds(durationSeconds)
+        } else {
+            syncDuration = .manual
+        }
+
+        let request = makeScheduledRecordingRequest(
+            schedule: payload.schedule,
+            clockSnapshot: snapshot
+        )
+        startScheduledRecording(
+            request: request,
+            selection: selection,
+            source: "remote command \(payload.commandID.uuidString)"
+        )
+    }
+
+    private func makeScheduledRecordingRequest(
+        schedule: SynchronizedRecordingSchedule,
+        clockSnapshot: SyncClockSnapshot
+    ) -> SynchronizedRecordingRequest {
+        return SynchronizedRecordingRequest(
+            schedule: schedule,
+            clockSnapshot: clockSnapshot
+        )
+    }
+
+    private func startScheduledRecording(
+        request: SynchronizedRecordingRequest,
+        selection: CaptureFormatSelection,
+        source: String
+    ) {
+        syncSchedule = request.schedule
+        syncNowNs = request.clockSnapshot.capturedAtPeerClockNs
+
+        let config = currentManualSettings.captureConfig(
+            selectedFormat: selection.format,
+            targetFPS: selection.targetFPS
+        )
+
+        Task {
+            print("[RigCapture] scheduled start task scheduled; \(source), slot=\(request.schedule.slotID)")
+            await camera.startScheduled(
+                config: config,
+                selectionReason: selection.reason,
+                request: request
+            )
+            await MainActor.run {
+                freeDiskBytes = diskSpaceMonitor.freeBytes()
+            }
         }
     }
 }

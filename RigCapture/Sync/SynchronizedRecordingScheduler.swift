@@ -82,6 +82,48 @@ struct SynchronizedRecordingRequest: Equatable {
     let clockSnapshot: SyncClockSnapshot
 }
 
+struct SynchronizedRecordingCommandPayload: Codable, Equatable {
+    let schemaVersion: Int
+    let commandID: UUID
+    let issuedAtPeerClockNs: UInt64
+    let schedule: SynchronizedRecordingSchedule
+
+    init(
+        commandID: UUID,
+        issuedAtPeerClockNs: UInt64,
+        schedule: SynchronizedRecordingSchedule,
+        schemaVersion: Int = 1
+    ) {
+        self.schemaVersion = schemaVersion
+        self.commandID = commandID
+        self.issuedAtPeerClockNs = issuedAtPeerClockNs
+        self.schedule = schedule
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case commandID = "command_id"
+        case issuedAtPeerClockNs = "issued_at_peerclock_ns"
+        case schedule
+    }
+}
+
+enum SynchronizedRecordingCommandCodec {
+    static let commandType = "com.rigcapture.sync.record.schedule.v1"
+
+    static func encode(_ payload: SynchronizedRecordingCommandPayload) throws -> Data {
+        try JSONEncoder().encode(payload)
+    }
+
+    static func decode(type: String, payload: Data) throws -> SynchronizedRecordingCommandPayload? {
+        guard type == commandType else {
+            return nil
+        }
+
+        return try JSONDecoder().decode(SynchronizedRecordingCommandPayload.self, from: payload)
+    }
+}
+
 struct SynchronizedRecordingScheduler {
     let minimumLeadSeconds: Double
     let slotIntervalSeconds: Double

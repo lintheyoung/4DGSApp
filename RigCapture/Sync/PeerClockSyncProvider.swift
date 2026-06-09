@@ -38,10 +38,13 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
     private let stateLock = NSLock()
     private var syncTask: Task<Void, Never>?
     private var peersTask: Task<Void, Never>?
+    private var commandsTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     private var startErrorSnapshot: SyncClockSnapshot?
     private var isStarted = false
     private var latestPeerCount = 0
+    private let recordingCommandStream: AsyncStream<(String, SynchronizedRecordingCommandPayload)>
+    private let recordingCommandContinuation: AsyncStream<(String, SynchronizedRecordingCommandPayload)>.Continuation
 
     init(
         topology: Topology = .mesh,
@@ -49,6 +52,9 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
     ) {
         clock = PeerClock(topology: topology)
         self.refreshInterval = refreshInterval
+        let stream = AsyncStream<(String, SynchronizedRecordingCommandPayload)>.makeStream()
+        recordingCommandStream = stream.stream
+        recordingCommandContinuation = stream.continuation
         latestSnapshot = SyncClockSnapshot(
             source: "peerclock",
             status: .discovering,
@@ -65,6 +71,10 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
 
     var nowNs: UInt64 {
         clock.now
+    }
+
+    var recordingCommands: AsyncStream<(String, SynchronizedRecordingCommandPayload)> {
+        recordingCommandStream
     }
 
     func snapshot() -> SyncClockSnapshot {
@@ -107,15 +117,18 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         publish(snapshot())
         startSyncObserver()
         startPeersObserver()
+        startCommandsObserver()
         startRefreshLoop()
     }
 
     func stop() async {
         syncTask?.cancel()
         peersTask?.cancel()
+        commandsTask?.cancel()
         refreshTask?.cancel()
         syncTask = nil
         peersTask = nil
+        commandsTask = nil
         refreshTask = nil
         await clock.stop()
 
@@ -133,6 +146,15 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
                 peerCount: 0
             )
         )
+    }
+
+    func broadcastRecordingCommand(_ payload: SynchronizedRecordingCommandPayload) async throws {
+        let encodedPayload = try SynchronizedRecordingCommandCodec.encode(payload)
+        let command = Command(
+            type: SynchronizedRecordingCommandCodec.commandType,
+            payload: encodedPayload
+        )
+        try await clock.broadcast(command)
     }
 
     private func markStartedIfNeeded() -> Bool {
@@ -182,6 +204,27 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
             for await peers in self.clock.peers {
                 self.storePeerCount(peers.count)
                 self.publish(self.snapshot())
+            }
+        }
+    }
+
+    private func startCommandsObserver() {
+        commandsTask?.cancel()
+        commandsTask = Task { [weak self] in
+            guard let self else { return }
+            for await (sender, command) in self.clock.commands {
+                do {
+                    guard let payload = try SynchronizedRecordingCommandCodec.decode(
+                        type: command.type,
+                        payload: command.payload
+                    ) else {
+                        continue
+                    }
+
+                    self.recordingCommandContinuation.yield(("\(sender)", payload))
+                } catch {
+                    print("[RigCapture] ignored invalid sync command: \(error)")
+                }
             }
         }
     }
