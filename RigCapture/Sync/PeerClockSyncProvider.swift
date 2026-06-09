@@ -11,7 +11,8 @@ enum PeerClockSnapshotMapper {
         rttMs: Double?,
         confidence: Double?,
         status: SyncClockStatus? = nil,
-        nowNs: UInt64
+        nowNs: UInt64,
+        peerCount: Int = 0
     ) -> SyncClockSnapshot {
         let mappedStatus = status ?? (coordinatorPeerID == nil ? .discovering : .synced)
         return SyncClockSnapshot(
@@ -23,7 +24,8 @@ enum PeerClockSnapshotMapper {
             offsetMs: offsetMs,
             rttMs: rttMs,
             confidence: confidence,
-            capturedAtPeerClockNs: nowNs
+            capturedAtPeerClockNs: nowNs,
+            peerCount: peerCount
         )
     }
 }
@@ -35,9 +37,11 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
     private let refreshInterval: Duration
     private let stateLock = NSLock()
     private var syncTask: Task<Void, Never>?
+    private var peersTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     private var startErrorSnapshot: SyncClockSnapshot?
     private var isStarted = false
+    private var latestPeerCount = 0
 
     init(
         topology: Topology = .mesh,
@@ -54,7 +58,8 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
             offsetMs: nil,
             rttMs: nil,
             confidence: nil,
-            capturedAtPeerClockNs: 0
+            capturedAtPeerClockNs: 0,
+            peerCount: 0
         )
     }
 
@@ -91,7 +96,8 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
                 rttMs: nil,
                 confidence: nil,
                 status: .error,
-                nowNs: clock.now
+                nowNs: clock.now,
+                peerCount: 0
             )
             storeStartError(errorSnapshot)
             publish(errorSnapshot)
@@ -100,13 +106,16 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
 
         publish(snapshot())
         startSyncObserver()
+        startPeersObserver()
         startRefreshLoop()
     }
 
     func stop() async {
         syncTask?.cancel()
+        peersTask?.cancel()
         refreshTask?.cancel()
         syncTask = nil
+        peersTask = nil
         refreshTask = nil
         await clock.stop()
 
@@ -120,7 +129,8 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
                 rttMs: nil,
                 confidence: nil,
                 status: .discovering,
-                nowNs: clock.now
+                nowNs: clock.now,
+                peerCount: 0
             )
         )
     }
@@ -152,6 +162,7 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
 
         isStarted = false
         startErrorSnapshot = nil
+        latestPeerCount = 0
     }
 
     private func startSyncObserver() {
@@ -159,6 +170,17 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         syncTask = Task { [weak self] in
             guard let self else { return }
             for await _ in self.clock.syncState {
+                self.publish(self.snapshot())
+            }
+        }
+    }
+
+    private func startPeersObserver() {
+        peersTask?.cancel()
+        peersTask = Task { [weak self] in
+            guard let self else { return }
+            for await peers in self.clock.peers {
+                self.storePeerCount(peers.count)
                 self.publish(self.snapshot())
             }
         }
@@ -179,7 +201,8 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         let sync = clock.currentSync
         let coordinatorID = clock.coordinatorID
         let isCoordinator = coordinatorID == clock.localPeerID
-        let status = mapStatus(from: sync, coordinatorID: coordinatorID)
+        let peerCount = currentPeerCount()
+        let status = mapStatus(from: sync, coordinatorID: coordinatorID, peerCount: peerCount)
         let quality = sync.quality
         let offsetMs = offsetMilliseconds(from: sync, isCoordinator: isCoordinator)
         let rttMs = quality.map { Double($0.roundTripDelayNs) / 1_000_000 }
@@ -193,14 +216,20 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
             rttMs: rttMs,
             confidence: confidence,
             status: status,
-            nowNs: clock.now
+            nowNs: clock.now,
+            peerCount: peerCount
         )
     }
 
     private func mapStatus(
         from sync: SyncSnapshot,
-        coordinatorID: PeerID?
+        coordinatorID: PeerID?,
+        peerCount: Int
     ) -> SyncClockStatus {
+        guard peerCount > 0 else {
+            return .discovering
+        }
+
         guard coordinatorID != nil else {
             return .discovering
         }
@@ -230,6 +259,20 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         }
 
         return offset * 1_000
+    }
+
+    private func storePeerCount(_ peerCount: Int) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+
+        latestPeerCount = peerCount
+    }
+
+    private func currentPeerCount() -> Int {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+
+        return latestPeerCount
     }
 
     private func publish(_ snapshot: SyncClockSnapshot) {

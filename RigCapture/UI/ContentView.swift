@@ -27,6 +27,8 @@ struct ContentView: View {
 
     private let scanner = DeviceCapabilityScanner()
     private let diskSpaceMonitor = DiskSpaceMonitor()
+    private let syncMinimumLeadSeconds = 10.0
+    private let syncSlotIntervalSeconds = 10.0
 
     var body: some View {
         NavigationStack {
@@ -312,8 +314,8 @@ struct ContentView: View {
         }
 
         let scheduler = SynchronizedRecordingScheduler(
-            minimumLeadSeconds: 5,
-            slotIntervalSeconds: 10
+            minimumLeadSeconds: syncMinimumLeadSeconds,
+            slotIntervalSeconds: syncSlotIntervalSeconds
         )
         let schedule = scheduler.schedule(
             nowNs: snapshot.capturedAtPeerClockNs,

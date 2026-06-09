@@ -18,6 +18,31 @@ struct SyncClockSnapshot: Codable, Equatable {
     let rttMs: Double?
     let confidence: Double?
     let capturedAtPeerClockNs: UInt64
+    let peerCount: Int
+
+    init(
+        source: String,
+        status: SyncClockStatus,
+        localPeerID: String?,
+        coordinatorPeerID: String?,
+        isCoordinator: Bool,
+        offsetMs: Double?,
+        rttMs: Double?,
+        confidence: Double?,
+        capturedAtPeerClockNs: UInt64,
+        peerCount: Int = 0
+    ) {
+        self.source = source
+        self.status = status
+        self.localPeerID = localPeerID
+        self.coordinatorPeerID = coordinatorPeerID
+        self.isCoordinator = isCoordinator
+        self.offsetMs = offsetMs
+        self.rttMs = rttMs
+        self.confidence = confidence
+        self.capturedAtPeerClockNs = capturedAtPeerClockNs
+        self.peerCount = peerCount
+    }
 
     enum CodingKeys: String, CodingKey {
         case source
@@ -29,6 +54,7 @@ struct SyncClockSnapshot: Codable, Equatable {
         case rttMs = "rtt_ms"
         case confidence
         case capturedAtPeerClockNs = "captured_at_peerclock_ns"
+        case peerCount = "peer_count"
     }
 }
 
@@ -58,7 +84,8 @@ final class LocalHostClockProvider: SyncClockProvider {
             offsetMs: nil,
             rttMs: nil,
             confidence: nil,
-            capturedAtPeerClockNs: nowNs
+            capturedAtPeerClockNs: nowNs,
+            peerCount: 0
         )
     }
 

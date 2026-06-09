@@ -20,6 +20,7 @@ struct SynchronizedRecordingView: View {
             LabeledContent("Sync", value: presentation.statusText)
             LabeledContent("Coordinator", value: presentation.coordinatorText)
             LabeledContent("Local Peer", value: presentation.localPeerText)
+            LabeledContent("Peers", value: presentation.peerCountText)
             LabeledContent("Offset", value: presentation.offsetText)
             LabeledContent("RTT", value: presentation.rttText)
             LabeledContent("Confidence", value: presentation.confidenceText)
@@ -64,7 +65,8 @@ struct SynchronizedRecordingView: View {
                     offsetMs: 0.25,
                     rttMs: 4.5,
                     confidence: 0.8,
-                    capturedAtPeerClockNs: 105_500_000_000
+                    capturedAtPeerClockNs: 105_500_000_000,
+                    peerCount: 1
                 ),
                 schedule: SynchronizedRecordingSchedule(
                     scheduledStartPeerClockNs: 110_000_000_000,

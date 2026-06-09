@@ -49,6 +49,7 @@ struct SessionManifest: Codable, Equatable {
             let offsetMs: Double?
             let rttMs: Double?
             let confidence: Double?
+            let peerCount: Int
             let transport: String?
 
             enum CodingKeys: String, CodingKey {
@@ -58,6 +59,7 @@ struct SessionManifest: Codable, Equatable {
                 case offsetMs = "offset_ms"
                 case rttMs = "rtt_ms"
                 case confidence
+                case peerCount = "peer_count"
                 case transport
             }
         }
@@ -134,6 +136,7 @@ struct SessionManifest: Codable, Equatable {
                     offsetMs: clock.offsetMs,
                     rttMs: clock.rttMs,
                     confidence: clock.confidence,
+                    peerCount: clock.peerCount,
                     transport: transport
                 ),
                 schedule: Schedule(

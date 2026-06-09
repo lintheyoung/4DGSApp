@@ -16,6 +16,7 @@ final class SyncClockProviderTests: XCTestCase {
         XCTAssertNil(snapshot.rttMs)
         XCTAssertNil(snapshot.confidence)
         XCTAssertEqual(snapshot.capturedAtPeerClockNs, 123_456_789)
+        XCTAssertEqual(snapshot.peerCount, 0)
     }
 
     func testSyncClockSnapshotEncodesSnakeCaseKeys() throws {
@@ -28,7 +29,8 @@ final class SyncClockProviderTests: XCTestCase {
             offsetMs: 1.25,
             rttMs: 5.5,
             confidence: 0.75,
-            capturedAtPeerClockNs: 999
+            capturedAtPeerClockNs: 999,
+            peerCount: 2
         )
 
         let encoder = JSONEncoder()
@@ -41,6 +43,7 @@ final class SyncClockProviderTests: XCTestCase {
         XCTAssertTrue(json.contains("\"is_coordinator\":false"))
         XCTAssertTrue(json.contains("\"local_peer_id\":\"local\""))
         XCTAssertTrue(json.contains("\"offset_ms\":1.25"))
+        XCTAssertTrue(json.contains("\"peer_count\":2"))
         XCTAssertTrue(json.contains("\"rtt_ms\":5.5"))
         XCTAssertTrue(json.contains("\"status\":\"synced\""))
     }
@@ -53,7 +56,8 @@ final class SyncClockProviderTests: XCTestCase {
             offsetMs: 10,
             rttMs: 5,
             confidence: 0.5,
-            nowNs: 42
+            nowNs: 42,
+            peerCount: 1
         )
 
         XCTAssertEqual(snapshot.source, "peerclock")
@@ -65,5 +69,6 @@ final class SyncClockProviderTests: XCTestCase {
         XCTAssertEqual(snapshot.rttMs, 5)
         XCTAssertEqual(snapshot.confidence, 0.5)
         XCTAssertEqual(snapshot.capturedAtPeerClockNs, 42)
+        XCTAssertEqual(snapshot.peerCount, 1)
     }
 }

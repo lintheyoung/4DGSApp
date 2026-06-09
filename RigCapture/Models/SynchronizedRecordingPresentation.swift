@@ -6,10 +6,14 @@ struct SynchronizedRecordingPresentation: Equatable {
     let nowNs: UInt64
 
     var canArm: Bool {
-        snapshot.status == .synced
+        snapshot.status == .synced && snapshot.peerCount > 0
     }
 
     var statusText: String {
+        if snapshot.status == .synced && snapshot.peerCount == 0 {
+            return "Waiting for Peer"
+        }
+
         switch snapshot.status {
         case .localOnly:
             return "Local Only"
@@ -30,6 +34,10 @@ struct SynchronizedRecordingPresentation: Equatable {
 
     var localPeerText: String {
         snapshot.localPeerID ?? "--"
+    }
+
+    var peerCountText: String {
+        "\(snapshot.peerCount)"
     }
 
     var offsetText: String {
