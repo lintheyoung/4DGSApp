@@ -28,7 +28,8 @@ final class SessionManager {
         deviceLabel: String,
         selectedFormat: CaptureFormatOption,
         targetFPS: Double,
-        selectionReason: String
+        selectionReason: String,
+        sync: SessionManifest.Sync = .notConfigured
     ) throws -> CaptureSessionFiles {
         try FileManager.default.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
 
@@ -63,7 +64,7 @@ final class SessionManager {
             deviceLabel: deviceLabel,
             cameraID: deviceLabel,
             rigID: nil,
-            sync: SessionManifest.Sync(status: "not_configured", source: "none", timeModelID: nil),
+            sync: sync,
             startedAtWallTime: ISO8601DateFormatter().string(from: Date()),
             endedAtWallTime: nil,
             selectedFormat: selectedManifestFormat,

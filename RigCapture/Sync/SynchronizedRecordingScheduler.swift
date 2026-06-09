@@ -40,12 +40,36 @@ enum SynchronizedRecordingDuration: Equatable, Hashable, Identifiable {
 }
 
 struct SynchronizedRecordingSchedule: Codable, Equatable {
+    let mode: String
+    let minimumLeadSeconds: Double
+    let slotIntervalSeconds: Double
     let scheduledStartPeerClockNs: UInt64
     let scheduledStopPeerClockNs: UInt64?
     let slotID: UInt64
     let durationSeconds: Int?
 
+    init(
+        scheduledStartPeerClockNs: UInt64,
+        scheduledStopPeerClockNs: UInt64?,
+        slotID: UInt64,
+        durationSeconds: Int?,
+        mode: String = "shared_slot",
+        minimumLeadSeconds: Double = 0,
+        slotIntervalSeconds: Double = 0
+    ) {
+        self.mode = mode
+        self.minimumLeadSeconds = minimumLeadSeconds
+        self.slotIntervalSeconds = slotIntervalSeconds
+        self.scheduledStartPeerClockNs = scheduledStartPeerClockNs
+        self.scheduledStopPeerClockNs = scheduledStopPeerClockNs
+        self.slotID = slotID
+        self.durationSeconds = durationSeconds
+    }
+
     enum CodingKeys: String, CodingKey {
+        case mode
+        case minimumLeadSeconds = "minimum_lead_seconds"
+        case slotIntervalSeconds = "slot_interval_seconds"
         case scheduledStartPeerClockNs = "scheduled_start_peerclock_ns"
         case scheduledStopPeerClockNs = "scheduled_stop_peerclock_ns"
         case slotID = "slot_id"
@@ -82,7 +106,10 @@ struct SynchronizedRecordingScheduler {
             scheduledStartPeerClockNs: startNs,
             scheduledStopPeerClockNs: stopNs,
             slotID: slotID,
-            durationSeconds: duration.seconds
+            durationSeconds: duration.seconds,
+            mode: "shared_slot",
+            minimumLeadSeconds: minimumLeadSeconds,
+            slotIntervalSeconds: slotIntervalSeconds
         )
     }
 

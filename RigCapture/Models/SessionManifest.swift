@@ -42,14 +42,110 @@ struct SessionManifest: Codable, Equatable {
     }
 
     struct Sync: Codable, Equatable {
+        struct PeerClock: Codable, Equatable {
+            let localPeerID: String?
+            let coordinatorPeerID: String?
+            let isCoordinator: Bool
+            let offsetMs: Double?
+            let rttMs: Double?
+            let confidence: Double?
+            let transport: String?
+
+            enum CodingKeys: String, CodingKey {
+                case localPeerID = "local_peer_id"
+                case coordinatorPeerID = "coordinator_peer_id"
+                case isCoordinator = "is_coordinator"
+                case offsetMs = "offset_ms"
+                case rttMs = "rtt_ms"
+                case confidence
+                case transport
+            }
+        }
+
+        struct Schedule: Codable, Equatable {
+            let mode: String
+            let minimumLeadSeconds: Double
+            let slotIntervalSeconds: Double
+            let slotID: UInt64
+            let scheduledStartPeerClockNs: UInt64
+            let scheduledStopPeerClockNs: UInt64?
+            let durationSeconds: Int?
+
+            enum CodingKeys: String, CodingKey {
+                case mode
+                case minimumLeadSeconds = "minimum_lead_seconds"
+                case slotIntervalSeconds = "slot_interval_seconds"
+                case slotID = "slot_id"
+                case scheduledStartPeerClockNs = "scheduled_start_peerclock_ns"
+                case scheduledStopPeerClockNs = "scheduled_stop_peerclock_ns"
+                case durationSeconds = "duration_seconds"
+            }
+        }
+
         let status: String
         let source: String
         let timeModelID: String?
+        let peerClock: PeerClock?
+        let schedule: Schedule?
 
         enum CodingKeys: String, CodingKey {
             case status
             case source
             case timeModelID = "time_model_id"
+            case peerClock = "peerclock"
+            case schedule
+        }
+
+        init(
+            status: String,
+            source: String,
+            timeModelID: String?,
+            peerClock: PeerClock? = nil,
+            schedule: Schedule? = nil
+        ) {
+            self.status = status
+            self.source = source
+            self.timeModelID = timeModelID
+            self.peerClock = peerClock
+            self.schedule = schedule
+        }
+
+        static let notConfigured = Sync(
+            status: "not_configured",
+            source: "none",
+            timeModelID: nil,
+            peerClock: nil,
+            schedule: nil
+        )
+
+        static func peerClockScheduled(
+            clock: SyncClockSnapshot,
+            schedule: SynchronizedRecordingSchedule,
+            transport: String? = "mesh"
+        ) -> Sync {
+            Sync(
+                status: clock.status == .synced ? "peerclock_synced" : "peerclock_not_synced",
+                source: "peerclock",
+                timeModelID: "peerclock_live_v1",
+                peerClock: PeerClock(
+                    localPeerID: clock.localPeerID,
+                    coordinatorPeerID: clock.coordinatorPeerID,
+                    isCoordinator: clock.isCoordinator,
+                    offsetMs: clock.offsetMs,
+                    rttMs: clock.rttMs,
+                    confidence: clock.confidence,
+                    transport: transport
+                ),
+                schedule: Schedule(
+                    mode: schedule.mode,
+                    minimumLeadSeconds: schedule.minimumLeadSeconds,
+                    slotIntervalSeconds: schedule.slotIntervalSeconds,
+                    slotID: schedule.slotID,
+                    scheduledStartPeerClockNs: schedule.scheduledStartPeerClockNs,
+                    scheduledStopPeerClockNs: schedule.scheduledStopPeerClockNs,
+                    durationSeconds: schedule.durationSeconds
+                )
+            )
         }
 
         func encode(to encoder: Encoder) throws {
@@ -60,6 +156,16 @@ struct SessionManifest: Codable, Equatable {
                 try container.encode(timeModelID, forKey: .timeModelID)
             } else {
                 try container.encodeNil(forKey: .timeModelID)
+            }
+            if let peerClock {
+                try container.encode(peerClock, forKey: .peerClock)
+            } else {
+                try container.encodeNil(forKey: .peerClock)
+            }
+            if let schedule {
+                try container.encode(schedule, forKey: .schedule)
+            } else {
+                try container.encodeNil(forKey: .schedule)
             }
         }
     }

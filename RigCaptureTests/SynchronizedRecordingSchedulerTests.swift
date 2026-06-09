@@ -17,6 +17,9 @@ final class SynchronizedRecordingSchedulerTests: XCTestCase {
         XCTAssertEqual(schedule.scheduledStopPeerClockNs, 120_000_000_000)
         XCTAssertEqual(schedule.slotID, 11)
         XCTAssertEqual(schedule.durationSeconds, 10)
+        XCTAssertEqual(schedule.mode, "shared_slot")
+        XCTAssertEqual(schedule.minimumLeadSeconds, 5)
+        XCTAssertEqual(schedule.slotIntervalSeconds, 10)
     }
 
     func testDifferentTapTimesInsideSameWindowChooseSameSlot() {
