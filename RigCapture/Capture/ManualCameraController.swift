@@ -79,6 +79,16 @@ private enum ManualCameraStartError: LocalizedError {
     }
 }
 
+private struct DepthSampleSnapshot {
+    let depthPTSSeconds: Double
+    let width: Int?
+    let height: Int?
+    let depthDataType: String?
+    let depthWasDropped: Bool
+    let droppedReason: String?
+    let calibrationAvailable: Bool
+}
+
 final class ManualCameraController: NSObject, ObservableObject {
     @Published private(set) var state: RecordingState = .idle
     @Published private(set) var frameCount = 0
@@ -87,6 +97,7 @@ final class ManualCameraController: NSObject, ObservableObject {
 
     private let session = AVCaptureSession()
     private let output = AVCaptureVideoDataOutput()
+    private let depthOutput = AVCaptureDepthDataOutput()
     private let videoQueue = DispatchQueue(label: "com.rigcapture.manual-camera.video")
     private let metadataQueue = DispatchQueue(label: "com.rigcapture.manual-camera.metadata")
     private let sampleAcceptanceLock = NSLock()
@@ -100,14 +111,17 @@ final class ManualCameraController: NSObject, ObservableObject {
 
     private var frameWriter: JSONLWriter?
     private var cameraParamWriter: JSONLWriter?
+    private var depthFrameWriter: JSONLWriter?
     private var activeDevice: AVCaptureDevice?
     private var captureFiles: CaptureSessionFiles?
+    private var outputSynchronizer: AVCaptureDataOutputSynchronizer?
     private var startedAt: Date?
     private var firstPTSSeconds: Double?
     private var lastPTSSeconds: Double?
     private var targetFrameDuration = 1.0 / 30.0
     private var cameraSnapshotTimer: Timer?
     private var internalFrameCount = 0
+    private var internalDepthFrameCount = 0
     private var internalDroppedFrameEstimate = 0
     private var finalizingFailure: RecordingFinalizationFailure?
     private var didBeginStopping = false
@@ -116,6 +130,7 @@ final class ManualCameraController: NSObject, ObservableObject {
     private let warmupDurationSeconds = 0.5
     private var warmupGate = RecordingWarmupGate(warmupDurationSeconds: 0.5)
     private var didStartRecordingOutputs = false
+    private var configurationWarnings: [String] = []
 
     override init() {
         encoder = JSONEncoder()
@@ -157,6 +172,7 @@ final class ManualCameraController: NSObject, ObservableObject {
             try writeDeviceCapabilities(capabilities, to: files.deviceCapabilitiesURL)
             frameWriter = try JSONLWriter(url: files.framesURL)
             cameraParamWriter = try JSONLWriter(url: files.cameraParamsURL)
+            depthFrameWriter = try JSONLWriter(url: files.depthFramesURL)
             try videoWriter.start(url: files.videoURL, width: config.selectedFormat.width, height: config.selectedFormat.height)
 
             targetFrameDuration = 1.0 / max(config.targetFPS, 1)
@@ -170,6 +186,7 @@ final class ManualCameraController: NSObject, ObservableObject {
             latestCameraParam = applied.record
 
             var manifest = files.manifest
+            manifest.warnings.append(contentsOf: configurationWarnings)
             manifest.warnings.append(contentsOf: applied.warnings)
             try sessionManager.writeManifest(manifest, to: files.manifestURL)
             captureFiles?.manifest = manifest
@@ -241,6 +258,8 @@ final class ManualCameraController: NSObject, ObservableObject {
     private func resetSessionStateForStart() {
         cameraSnapshotTimer?.invalidate()
         cameraSnapshotTimer = nil
+        outputSynchronizer?.setDelegate(nil, queue: nil)
+        outputSynchronizer = nil
         output.setSampleBufferDelegate(nil, queue: nil)
         setSampleAcceptance(false)
 
@@ -253,11 +272,14 @@ final class ManualCameraController: NSObject, ObservableObject {
         finalizingFailure = nil
         didBeginStopping = false
         didRequestFailureStop = false
+        configurationWarnings = []
 
         metadataQueue.sync {
             frameWriter = nil
             cameraParamWriter = nil
+            depthFrameWriter = nil
             internalFrameCount = 0
+            internalDepthFrameCount = 0
             internalDroppedFrameEstimate = 0
             firstPTSSeconds = nil
             lastPTSSeconds = nil
@@ -340,13 +362,100 @@ final class ManualCameraController: NSObject, ObservableObject {
         session.addInput(input)
 
         output.alwaysDiscardsLateVideoFrames = true
-        output.setSampleBufferDelegate(self, queue: videoQueue)
         guard session.canAddOutput(output) else {
             return nil
         }
         session.addOutput(output)
 
+        if configureDepthOutput(on: device, videoFormat: format, targetFPS: config.targetFPS) {
+            let synchronizer = AVCaptureDataOutputSynchronizer(dataOutputs: [output, depthOutput])
+            synchronizer.setDelegate(self, queue: videoQueue)
+            outputSynchronizer = synchronizer
+        } else {
+            output.setSampleBufferDelegate(self, queue: videoQueue)
+        }
+
         return device
+    }
+
+    private func configureDepthOutput(
+        on device: AVCaptureDevice,
+        videoFormat: AVCaptureDevice.Format,
+        targetFPS: Double
+    ) -> Bool {
+        guard device.deviceType == .builtInTrueDepthCamera else {
+            configurationWarnings.append("depth_disabled: selected_camera_is_not_truedepth")
+            return false
+        }
+
+        guard let depthFormat = selectedDepthFormat(from: videoFormat.supportedDepthDataFormats, targetFPS: targetFPS) else {
+            configurationWarnings.append("depth_disabled: no_supported_depth_format_for_selected_video_format")
+            return false
+        }
+
+        device.activeDepthDataFormat = depthFormat
+        depthOutput.isFilteringEnabled = false
+
+        guard session.canAddOutput(depthOutput) else {
+            configurationWarnings.append("depth_disabled: cannot_add_depth_output")
+            return false
+        }
+
+        session.addOutput(depthOutput)
+        configurationWarnings.append("depth_enabled: \(depthFormatSummary(depthFormat))")
+        return true
+    }
+
+    private func selectedDepthFormat(
+        from formats: [AVCaptureDevice.Format],
+        targetFPS: Double
+    ) -> AVCaptureDevice.Format? {
+        formats.sorted { lhs, rhs in
+            let lhsRange = bestFrameRateRange(in: lhs)
+            let rhsRange = bestFrameRateRange(in: rhs)
+            let lhsSupportsTarget = lhsRange.map {
+                CaptureFormatIdentity.frameRateRangeCoversTarget(
+                    minFPS: $0.minFrameRate,
+                    maxFPS: $0.maxFrameRate,
+                    targetFPS: targetFPS
+                )
+            } ?? false
+            let rhsSupportsTarget = rhsRange.map {
+                CaptureFormatIdentity.frameRateRangeCoversTarget(
+                    minFPS: $0.minFrameRate,
+                    maxFPS: $0.maxFrameRate,
+                    targetFPS: targetFPS
+                )
+            } ?? false
+            if lhsSupportsTarget != rhsSupportsTarget {
+                return lhsSupportsTarget
+            }
+
+            let lhsPixelCount = pixelCount(for: lhs)
+            let rhsPixelCount = pixelCount(for: rhs)
+            if lhsPixelCount != rhsPixelCount {
+                return lhsPixelCount > rhsPixelCount
+            }
+
+            return (lhsRange?.maxFrameRate ?? 0) > (rhsRange?.maxFrameRate ?? 0)
+        }.first
+    }
+
+    private func bestFrameRateRange(in format: AVCaptureDevice.Format) -> AVFrameRateRange? {
+        format.videoSupportedFrameRateRanges.max { lhs, rhs in
+            lhs.maxFrameRate < rhs.maxFrameRate
+        }
+    }
+
+    private func pixelCount(for format: AVCaptureDevice.Format) -> Int {
+        let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        return Int(dimensions.width) * Int(dimensions.height)
+    }
+
+    private func depthFormatSummary(_ format: AVCaptureDevice.Format) -> String {
+        let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        let maxFPS = bestFrameRateRange(in: format).map { String(format: "%.2f", $0.maxFrameRate) } ?? "unknown"
+        return "\(Int(dimensions.width))x\(Int(dimensions.height)) @ \(maxFPS)fps \(pixelFormatName(for: format))"
     }
 
     private func selectedDevice(for option: CaptureFormatOption) -> AVCaptureDevice? {
@@ -599,6 +708,8 @@ final class ManualCameraController: NSObject, ObservableObject {
         cameraSnapshotTimer?.invalidate()
         cameraSnapshotTimer = nil
         output.setSampleBufferDelegate(nil, queue: nil)
+        outputSynchronizer?.setDelegate(nil, queue: nil)
+        outputSynchronizer = nil
         setSampleAcceptance(false)
         session.stopRunning()
         videoQueue.sync {}
@@ -655,8 +766,18 @@ final class ManualCameraController: NSObject, ObservableObject {
                 }
             }
 
+            do {
+                try depthFrameWriter?.close()
+            } catch {
+                warnings.append("depth_frames_close_failed: \(error.localizedDescription)")
+                if writerFailure == nil {
+                    writerFailure = RecordingFinalizationFailure(component: "depth_frames", message: error.localizedDescription)
+                }
+            }
+
             frameWriter = nil
             cameraParamWriter = nil
+            depthFrameWriter = nil
         }
 
         if finalizingFailure == nil {
@@ -725,6 +846,10 @@ final class ManualCameraController: NSObject, ObservableObject {
 
     private func pixelFormatName(for format: AVCaptureDevice.Format) -> String {
         let subtype = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+        return fourCCName(subtype)
+    }
+
+    private func fourCCName(_ subtype: OSType) -> String {
         let bytes = [
             UInt8((subtype >> 24) & 0xff),
             UInt8((subtype >> 16) & 0xff),
@@ -764,13 +889,34 @@ final class ManualCameraController: NSObject, ObservableObject {
     }
 }
 
-extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
+extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureDataOutputSynchronizerDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        processVideoSampleBuffer(sampleBuffer, synchronizedDepth: nil)
+    }
+
+    func dataOutputSynchronizer(
+        _ synchronizer: AVCaptureDataOutputSynchronizer,
+        didOutput synchronizedDataCollection: AVCaptureSynchronizedDataCollection
+    ) {
+        guard let videoData = synchronizedDataCollection.synchronizedData(for: output) as? AVCaptureSynchronizedSampleBufferData,
+              !videoData.sampleBufferWasDropped else {
+            return
+        }
+
+        let depthData = synchronizedDataCollection.synchronizedData(for: depthOutput) as? AVCaptureSynchronizedDepthData
+        processVideoSampleBuffer(videoData.sampleBuffer, synchronizedDepth: depthData)
+    }
+
+    private func processVideoSampleBuffer(
+        _ sampleBuffer: CMSampleBuffer,
+        synchronizedDepth: AVCaptureSynchronizedDepthData?
+    ) {
         guard shouldAcceptSample() else { return }
 
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let ptsSeconds = CMTimeGetSeconds(pts)
         let hostTimeSeconds = CACurrentMediaTime()
+        let depthSnapshot = depthSampleSnapshot(from: synchronizedDepth, fallbackPTSSeconds: ptsSeconds)
 
         switch warmupGate.recordingDecision(
             ptsSeconds: ptsSeconds,
@@ -829,6 +975,24 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
 
             do {
                 try self.frameWriter?.append(record)
+                if let depthSnapshot {
+                    let depthRecord = DepthFrameRecord(
+                        depthFrameID: self.internalDepthFrameCount,
+                        videoFrameID: frameID,
+                        videoPTSSeconds: ptsSeconds,
+                        depthPTSSeconds: depthSnapshot.depthPTSSeconds,
+                        hostTimeSeconds: hostTimeSeconds,
+                        width: depthSnapshot.width,
+                        height: depthSnapshot.height,
+                        depthDataType: depthSnapshot.depthDataType,
+                        depthWasDropped: depthSnapshot.depthWasDropped,
+                        droppedReason: depthSnapshot.droppedReason,
+                        calibrationAvailable: depthSnapshot.calibrationAvailable,
+                        timeOffsetFromVideoSeconds: depthSnapshot.depthPTSSeconds - ptsSeconds
+                    )
+                    self.internalDepthFrameCount += 1
+                    try self.depthFrameWriter?.append(depthRecord)
+                }
             } catch {
                 DispatchQueue.main.async {
                     self.requestFailureStop(component: "frames", message: error.localizedDescription)
@@ -843,5 +1007,41 @@ extension ManualCameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
                 self.droppedFrameEstimate = publishedDroppedEstimate
             }
         }
+    }
+
+    private func depthSampleSnapshot(
+        from synchronizedDepth: AVCaptureSynchronizedDepthData?,
+        fallbackPTSSeconds: Double
+    ) -> DepthSampleSnapshot? {
+        guard let synchronizedDepth else { return nil }
+
+        let rawTimestamp = synchronizedDepth.timestamp.isValid
+            ? CMTimeGetSeconds(synchronizedDepth.timestamp)
+            : fallbackPTSSeconds
+        let depthPTSSeconds = rawTimestamp.isFinite ? rawTimestamp : fallbackPTSSeconds
+
+        guard !synchronizedDepth.depthDataWasDropped else {
+            return DepthSampleSnapshot(
+                depthPTSSeconds: depthPTSSeconds,
+                width: nil,
+                height: nil,
+                depthDataType: nil,
+                depthWasDropped: true,
+                droppedReason: String(describing: synchronizedDepth.droppedReason),
+                calibrationAvailable: false
+            )
+        }
+
+        let depthData = synchronizedDepth.depthData
+        let depthMap = depthData.depthDataMap
+        return DepthSampleSnapshot(
+            depthPTSSeconds: depthPTSSeconds,
+            width: CVPixelBufferGetWidth(depthMap),
+            height: CVPixelBufferGetHeight(depthMap),
+            depthDataType: fourCCName(depthData.depthDataType),
+            depthWasDropped: false,
+            droppedReason: nil,
+            calibrationAvailable: depthData.cameraCalibrationData != nil
+        )
     }
 }

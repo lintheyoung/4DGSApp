@@ -9,6 +9,7 @@ struct CaptureSessionFiles {
     let framesURL: URL
     let imuURL: URL
     let cameraParamsURL: URL
+    let depthFramesURL: URL
     var manifest: SessionManifest
 }
 
@@ -41,7 +42,8 @@ final class SessionManager {
             frames: "frames.jsonl",
             imu: "imu.jsonl",
             cameraParams: "camera_params.jsonl",
-            deviceCapabilities: "device_capabilities.json"
+            deviceCapabilities: "device_capabilities.json",
+            depthFrames: "depth_frames.jsonl"
         )
         let selectedManifestFormat = SessionManifest.SelectedFormat(
             cameraPosition: selectedFormat.cameraPosition,
@@ -80,6 +82,7 @@ final class SessionManager {
             framesURL: directory.appendingPathComponent(files.frames),
             imuURL: directory.appendingPathComponent(files.imu),
             cameraParamsURL: directory.appendingPathComponent(files.cameraParams),
+            depthFramesURL: directory.appendingPathComponent(files.depthFrames),
             manifest: manifest
         )
     }

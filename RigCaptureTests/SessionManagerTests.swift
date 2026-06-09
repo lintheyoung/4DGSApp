@@ -33,6 +33,8 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertEqual(session.framesURL.lastPathComponent, "frames.jsonl")
         XCTAssertEqual(session.manifest.files.cameraParams, "camera_params.jsonl")
         XCTAssertEqual(session.cameraParamsURL.lastPathComponent, "camera_params.jsonl")
+        XCTAssertEqual(session.manifest.files.depthFrames, "depth_frames.jsonl")
+        XCTAssertEqual(session.depthFramesURL.lastPathComponent, "depth_frames.jsonl")
         XCTAssertEqual(session.manifest.status, "recording")
         XCTAssertEqual(session.manifest.captureMode, "manual_high_fps")
         XCTAssertEqual(session.manifest.cameraID, "iphone_00")

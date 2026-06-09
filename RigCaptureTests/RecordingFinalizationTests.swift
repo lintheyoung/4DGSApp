@@ -121,7 +121,8 @@ final class RecordingFinalizationTests: XCTestCase {
                 frames: "frames.jsonl",
                 imu: "imu.jsonl",
                 cameraParams: "camera_params.jsonl",
-                deviceCapabilities: "device_capabilities.json"
+                deviceCapabilities: "device_capabilities.json",
+                depthFrames: "depth_frames.jsonl"
             ),
             recordingStats: RecordingStats(durationSeconds: 0, frameCount: 0, droppedFrameEstimate: 0, imuSampleCount: 0),
             warnings: ["existing_warning"],

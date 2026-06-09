@@ -29,6 +29,7 @@ struct CaptureFormatOption: Codable, Equatable, Identifiable {
     let supportsCustomExposure: Bool
     let supportsWhiteBalanceLock: Bool
     let supportsFocusLock: Bool
+    let depthFormats: [DepthFormatOption]
 
     init(
         deviceUniqueID: String? = nil,
@@ -44,7 +45,8 @@ struct CaptureFormatOption: Codable, Equatable, Identifiable {
         maxFPS: Double,
         supportsCustomExposure: Bool,
         supportsWhiteBalanceLock: Bool,
-        supportsFocusLock: Bool
+        supportsFocusLock: Bool,
+        depthFormats: [DepthFormatOption] = []
     ) {
         self.deviceUniqueID = deviceUniqueID
         self.formatIndex = formatIndex
@@ -60,6 +62,7 @@ struct CaptureFormatOption: Codable, Equatable, Identifiable {
         self.supportsCustomExposure = supportsCustomExposure
         self.supportsWhiteBalanceLock = supportsWhiteBalanceLock
         self.supportsFocusLock = supportsFocusLock
+        self.depthFormats = depthFormats
     }
 
     enum CodingKeys: String, CodingKey {
@@ -77,5 +80,6 @@ struct CaptureFormatOption: Codable, Equatable, Identifiable {
         case supportsCustomExposure = "supports_custom_exposure"
         case supportsWhiteBalanceLock = "supports_white_balance_lock"
         case supportsFocusLock = "supports_focus_lock"
+        case depthFormats = "depth_formats"
     }
 }

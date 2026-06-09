@@ -10,7 +10,7 @@ struct ContentView: View {
     @State private var isPreviewVisible = true
 
     private let scanner = DeviceCapabilityScanner()
-    private let selector = CaptureFormatSelector()
+    private let selector = CaptureFormatSelector(preferredTargetFPS: 60, requiresDepthData: true)
     private let diskSpaceMonitor = DiskSpaceMonitor()
 
     var body: some View {

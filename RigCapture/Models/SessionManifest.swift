@@ -28,6 +28,7 @@ struct SessionManifest: Codable, Equatable {
         let imu: String
         let cameraParams: String
         let deviceCapabilities: String
+        let depthFrames: String
 
         enum CodingKeys: String, CodingKey {
             case video
@@ -36,6 +37,7 @@ struct SessionManifest: Codable, Equatable {
             case imu
             case cameraParams = "camera_params"
             case deviceCapabilities = "device_capabilities"
+            case depthFrames = "depth_frames"
         }
     }
 

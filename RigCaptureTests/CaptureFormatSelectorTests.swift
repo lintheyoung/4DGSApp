@@ -16,6 +16,38 @@ final class CaptureFormatSelectorTests: XCTestCase {
         XCTAssertEqual(selection?.reason, "best_available_120fps_format")
     }
 
+    func testDefaultSelectorPrefersTrueDepthWhenFrontWideAndTrueDepthBothSupport120FPS() {
+        let selection = CaptureFormatSelector().selectBestFormat(from: [
+            format(cameraPosition: "front", lens: "wide", width: 1920, height: 1080, maxFPS: 120),
+            format(cameraPosition: "front", lens: "true_depth", width: 1920, height: 1080, maxFPS: 120)
+        ])
+
+        XCTAssertEqual(selection?.format.lens, "true_depth")
+        XCTAssertEqual(selection?.targetFPS, 120)
+    }
+
+    func testDepthRequiredSelectorPrefers1080p60FormatWithDepthOver120FPSWithoutDepth() {
+        let selection = CaptureFormatSelector(preferredTargetFPS: 60, requiresDepthData: true).selectBestFormat(from: [
+            format(cameraPosition: "front", lens: "true_depth", width: 1920, height: 1080, maxFPS: 120),
+            format(
+                cameraPosition: "front",
+                lens: "true_depth",
+                width: 1920,
+                height: 1080,
+                maxFPS: 60,
+                depthFormats: [
+                    depthFormat(width: 640, height: 360, maxFPS: 30)
+                ]
+            )
+        ])
+
+        XCTAssertEqual(selection?.format.width, 1920)
+        XCTAssertEqual(selection?.format.height, 1080)
+        XCTAssertEqual(selection?.format.maxFPS, 60)
+        XCTAssertEqual(selection?.targetFPS, 60)
+        XCTAssertEqual(selection?.reason, "best_available_60fps_depth_format")
+    }
+
     func testDefaultSelectorDoesNotFallBackTo60FPSForFrontCameraTestBuild() {
         let selection = CaptureFormatSelector().selectBestFormat(from: [
             format(cameraPosition: "front", lens: "true_depth", width: 1920, height: 1080, maxFPS: 60),
@@ -148,7 +180,8 @@ final class CaptureFormatSelectorTests: XCTestCase {
         deviceUniqueID: String? = nil,
         formatIndex: Int? = nil,
         frameRateRangeIndex: Int? = nil,
-        pixelFormat: String? = nil
+        pixelFormat: String? = nil,
+        depthFormats: [DepthFormatOption] = []
     ) -> CaptureFormatOption {
         CaptureFormatOption(
             deviceUniqueID: deviceUniqueID,
@@ -163,7 +196,25 @@ final class CaptureFormatSelectorTests: XCTestCase {
             maxFPS: maxFPS,
             supportsCustomExposure: true,
             supportsWhiteBalanceLock: true,
-            supportsFocusLock: true
+            supportsFocusLock: true,
+            depthFormats: depthFormats
+        )
+    }
+
+    private func depthFormat(
+        width: Int,
+        height: Int,
+        minFPS: Double = 1,
+        maxFPS: Double
+    ) -> DepthFormatOption {
+        DepthFormatOption(
+            formatIndex: 0,
+            frameRateRangeIndex: 0,
+            pixelFormat: "hdep",
+            width: width,
+            height: height,
+            minFPS: minFPS,
+            maxFPS: maxFPS
         )
     }
 }

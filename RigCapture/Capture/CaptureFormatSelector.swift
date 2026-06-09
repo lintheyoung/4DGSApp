@@ -9,20 +9,37 @@ struct CaptureFormatSelection: Equatable {
 struct CaptureFormatSelector {
     private let preferredTargetFPS: Double
     private let preferredCameraPosition: String
+    private let preferredLens: String?
     private let allowLowerFPSFallback: Bool
+    private let requiresDepthData: Bool
 
     init(
         preferredTargetFPS: Double = 120,
         preferredCameraPosition: String = "front",
-        allowLowerFPSFallback: Bool = false
+        preferredLens: String? = "true_depth",
+        allowLowerFPSFallback: Bool = false,
+        requiresDepthData: Bool = false
     ) {
         self.preferredTargetFPS = preferredTargetFPS
         self.preferredCameraPosition = preferredCameraPosition
+        self.preferredLens = preferredLens
         self.allowLowerFPSFallback = allowLowerFPSFallback
+        self.requiresDepthData = requiresDepthData
     }
 
     func selectBestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatSelection? {
-        let candidates = formats.filter { $0.cameraPosition == preferredCameraPosition }
+        let positionCandidates = formats.filter { $0.cameraPosition == preferredCameraPosition }
+        let lensScopedCandidates: [CaptureFormatOption]
+        if let preferredLens {
+            let lensCandidates = positionCandidates.filter { $0.lens == preferredLens }
+            lensScopedCandidates = lensCandidates.isEmpty ? positionCandidates : lensCandidates
+        } else {
+            lensScopedCandidates = positionCandidates
+        }
+
+        let candidates = requiresDepthData
+            ? lensScopedCandidates.filter { !$0.depthFormats.isEmpty }
+            : lensScopedCandidates
         guard !candidates.isEmpty else {
             return nil
         }
@@ -88,7 +105,7 @@ struct CaptureFormatSelector {
         return CaptureFormatSelection(
             format: format,
             targetFPS: targetFPS,
-            reason: "best_available_\(formattedFPS(targetFPS))fps_format"
+            reason: "best_available_\(formattedFPS(targetFPS))fps\(requiresDepthData ? "_depth" : "")_format"
         )
     }
 

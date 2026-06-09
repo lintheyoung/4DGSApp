@@ -59,9 +59,29 @@ struct DeviceCapabilityScanner {
                         maxFPS: range.maxFrameRate,
                         supportsCustomExposure: device.isExposureModeSupported(.custom),
                         supportsWhiteBalanceLock: device.isWhiteBalanceModeSupported(.locked),
-                        supportsFocusLock: device.isFocusModeSupported(.locked)
+                        supportsFocusLock: device.isFocusModeSupported(.locked),
+                        depthFormats: scanDepthFormats(for: format)
                     )
                 }
+            }
+        }
+    }
+
+    private func scanDepthFormats(for videoFormat: AVCaptureDevice.Format) -> [DepthFormatOption] {
+        videoFormat.supportedDepthDataFormats.enumerated().flatMap { depthFormatIndex, depthFormat in
+            let dimensions = CMVideoFormatDescriptionGetDimensions(depthFormat.formatDescription)
+            let pixelFormat = pixelFormatName(for: depthFormat)
+
+            return depthFormat.videoSupportedFrameRateRanges.enumerated().map { rangeIndex, range in
+                DepthFormatOption(
+                    formatIndex: depthFormatIndex,
+                    frameRateRangeIndex: rangeIndex,
+                    pixelFormat: pixelFormat,
+                    width: Int(dimensions.width),
+                    height: Int(dimensions.height),
+                    minFPS: range.minFrameRate,
+                    maxFPS: range.maxFrameRate
+                )
             }
         }
     }
