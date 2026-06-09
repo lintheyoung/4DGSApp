@@ -2,6 +2,7 @@
 device_pull/
 device_pull_*/
 crash_pull/
+captures/
 __pycache__/
 *.xcuserdatad/
 xcuserdata/
