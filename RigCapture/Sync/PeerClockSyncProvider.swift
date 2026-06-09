@@ -1,0 +1,240 @@
+import Combine
+import Foundation
+@preconcurrency import PeerClock
+
+enum PeerClockSnapshotMapper {
+    static func snapshot(
+        localPeerID: String,
+        coordinatorPeerID: String?,
+        isCoordinator: Bool,
+        offsetMs: Double?,
+        rttMs: Double?,
+        confidence: Double?,
+        status: SyncClockStatus? = nil,
+        nowNs: UInt64
+    ) -> SyncClockSnapshot {
+        let mappedStatus = status ?? (coordinatorPeerID == nil ? .discovering : .synced)
+        return SyncClockSnapshot(
+            source: "peerclock",
+            status: mappedStatus,
+            localPeerID: localPeerID,
+            coordinatorPeerID: coordinatorPeerID,
+            isCoordinator: isCoordinator,
+            offsetMs: offsetMs,
+            rttMs: rttMs,
+            confidence: confidence,
+            capturedAtPeerClockNs: nowNs
+        )
+    }
+}
+
+final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
+    @Published private(set) var latestSnapshot: SyncClockSnapshot
+
+    private let clock: PeerClock
+    private let refreshInterval: Duration
+    private let stateLock = NSLock()
+    private var syncTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
+    private var startErrorSnapshot: SyncClockSnapshot?
+    private var isStarted = false
+
+    init(
+        topology: Topology = .mesh,
+        refreshInterval: Duration = .milliseconds(250)
+    ) {
+        clock = PeerClock(topology: topology)
+        self.refreshInterval = refreshInterval
+        latestSnapshot = SyncClockSnapshot(
+            source: "peerclock",
+            status: .discovering,
+            localPeerID: nil,
+            coordinatorPeerID: nil,
+            isCoordinator: false,
+            offsetMs: nil,
+            rttMs: nil,
+            confidence: nil,
+            capturedAtPeerClockNs: 0
+        )
+    }
+
+    var nowNs: UInt64 {
+        clock.now
+    }
+
+    func snapshot() -> SyncClockSnapshot {
+        stateLock.lock()
+        let errorSnapshot = startErrorSnapshot
+        stateLock.unlock()
+
+        if let errorSnapshot {
+            return errorSnapshot
+        }
+
+        return makeSnapshot()
+    }
+
+    func start() async {
+        guard markStartedIfNeeded() else {
+            publish(snapshot())
+            return
+        }
+
+        do {
+            try await clock.start()
+        } catch {
+            let errorSnapshot = PeerClockSnapshotMapper.snapshot(
+                localPeerID: "\(clock.localPeerID)",
+                coordinatorPeerID: nil,
+                isCoordinator: false,
+                offsetMs: nil,
+                rttMs: nil,
+                confidence: nil,
+                status: .error,
+                nowNs: clock.now
+            )
+            storeStartError(errorSnapshot)
+            publish(errorSnapshot)
+            return
+        }
+
+        publish(snapshot())
+        startSyncObserver()
+        startRefreshLoop()
+    }
+
+    func stop() async {
+        syncTask?.cancel()
+        refreshTask?.cancel()
+        syncTask = nil
+        refreshTask = nil
+        await clock.stop()
+
+        markStopped()
+        publish(
+            PeerClockSnapshotMapper.snapshot(
+                localPeerID: "\(clock.localPeerID)",
+                coordinatorPeerID: nil,
+                isCoordinator: false,
+                offsetMs: nil,
+                rttMs: nil,
+                confidence: nil,
+                status: .discovering,
+                nowNs: clock.now
+            )
+        )
+    }
+
+    private func markStartedIfNeeded() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+
+        guard !isStarted else {
+            return false
+        }
+
+        isStarted = true
+        startErrorSnapshot = nil
+        return true
+    }
+
+    private func storeStartError(_ snapshot: SyncClockSnapshot) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+
+        isStarted = false
+        startErrorSnapshot = snapshot
+    }
+
+    private func markStopped() {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+
+        isStarted = false
+        startErrorSnapshot = nil
+    }
+
+    private func startSyncObserver() {
+        syncTask?.cancel()
+        syncTask = Task { [weak self] in
+            guard let self else { return }
+            for await _ in self.clock.syncState {
+                self.publish(self.snapshot())
+            }
+        }
+    }
+
+    private func startRefreshLoop() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled {
+                self.publish(self.snapshot())
+                try? await Task.sleep(for: self.refreshInterval)
+            }
+        }
+    }
+
+    private func makeSnapshot() -> SyncClockSnapshot {
+        let sync = clock.currentSync
+        let coordinatorID = clock.coordinatorID
+        let isCoordinator = coordinatorID == clock.localPeerID
+        let status = mapStatus(from: sync, coordinatorID: coordinatorID)
+        let quality = sync.quality
+        let offsetMs = offsetMilliseconds(from: sync, isCoordinator: isCoordinator)
+        let rttMs = quality.map { Double($0.roundTripDelayNs) / 1_000_000 }
+        let confidence = quality?.confidence ?? (isCoordinator ? 1 : nil)
+
+        return PeerClockSnapshotMapper.snapshot(
+            localPeerID: "\(clock.localPeerID)",
+            coordinatorPeerID: coordinatorID.map { "\($0)" },
+            isCoordinator: isCoordinator,
+            offsetMs: offsetMs,
+            rttMs: rttMs,
+            confidence: confidence,
+            status: status,
+            nowNs: clock.now
+        )
+    }
+
+    private func mapStatus(
+        from sync: SyncSnapshot,
+        coordinatorID: PeerID?
+    ) -> SyncClockStatus {
+        guard coordinatorID != nil else {
+            return .discovering
+        }
+
+        switch sync.state {
+        case .idle, .discovering:
+            return .discovering
+        case .syncing:
+            return .syncing
+        case .synced:
+            return sync.isSynchronized ? .synced : .syncing
+        case .error:
+            return .error
+        }
+    }
+
+    private func offsetMilliseconds(
+        from sync: SyncSnapshot,
+        isCoordinator: Bool
+    ) -> Double? {
+        if isCoordinator {
+            return 0
+        }
+
+        guard case let .synced(offset, _) = sync.state else {
+            return nil
+        }
+
+        return offset * 1_000
+    }
+
+    private func publish(_ snapshot: SyncClockSnapshot) {
+        Task { @MainActor [weak self] in
+            self?.latestSnapshot = snapshot
+        }
+    }
+}

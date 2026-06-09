@@ -18,6 +18,7 @@
 		22E72049AF4894D2BFF9E82D /* SyncClockProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3258145CCD3C9B09CC5CE772 /* SyncClockProvider.swift */; };
 		2C0537B665C90331E819633F /* RecordingControlPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ACBD0E0724587BBA84E6D7F /* RecordingControlPresentation.swift */; };
 		37CD802EF911E6BE867FD455 /* RecordingControlPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49EC28B6797A6B8E334DF00A /* RecordingControlPresentationTests.swift */; };
+		3E116AD156C6FFB786EE67D4 /* PeerClockSyncProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63BC3A456F2C4B6B798C4EF /* PeerClockSyncProvider.swift */; };
 		43E23FDBA95DDB497436F22F /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93FA4DC05ED887890B5B3A93 /* CameraPreviewView.swift */; };
 		46CFF50B543ABF91446B5EAA /* PermissionStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 566405E767920ECB9E7FEAA7 /* PermissionStatusView.swift */; };
 		47388C119A26613AFFBE44E7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD12A2519843ECABE3AFB3C /* ContentView.swift */; };
@@ -127,6 +128,7 @@
 		A9757658883C74A8EEEF112A /* DeviceCapabilityScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCapabilityScanner.swift; sourceTree = "<group>"; };
 		BB03C519D368380816C7F492 /* SessionManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionManagerTests.swift; sourceTree = "<group>"; };
 		C5D733635DB8A5AC96B4ECEB /* DepthFrameRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepthFrameRecord.swift; sourceTree = "<group>"; };
+		C63BC3A456F2C4B6B798C4EF /* PeerClockSyncProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeerClockSyncProvider.swift; sourceTree = "<group>"; };
 		CA7E581705BE259567191FD6 /* FrameRecordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameRecordTests.swift; sourceTree = "<group>"; };
 		D28AC44BB14926899CCE438D /* CameraParamRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParamRecord.swift; sourceTree = "<group>"; };
 		D605CFB72D25B4938D593D52 /* FileExportManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileExportManager.swift; sourceTree = "<group>"; };
@@ -168,6 +170,7 @@
 		19BE351F159F9230D4354619 /* Sync */ = {
 			isa = PBXGroup;
 			children = (
+				C63BC3A456F2C4B6B798C4EF /* PeerClockSyncProvider.swift */,
 				0006704E191C256376D674EA /* ScheduledCaptureGate.swift */,
 				3258145CCD3C9B09CC5CE772 /* SyncClockProvider.swift */,
 				00FDE99438394AA032357906 /* SynchronizedRecordingScheduler.swift */,
@@ -425,6 +428,7 @@
 				105BF30C09FEDCF34A81552F /* JSONLWriter.swift in Sources */,
 				68C5903F10A0BBB4E594C952 /* ManualCameraController.swift in Sources */,
 				C23A8AEB1EBD408FB4EDEBA6 /* MotionLogger.swift in Sources */,
+				3E116AD156C6FFB786EE67D4 /* PeerClockSyncProvider.swift in Sources */,
 				1F4E29790B0B3AAC5D323784 /* PermissionStatus.swift in Sources */,
 				46CFF50B543ABF91446B5EAA /* PermissionStatusView.swift in Sources */,
 				2C0537B665C90331E819633F /* RecordingControlPresentation.swift in Sources */,

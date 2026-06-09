@@ -44,4 +44,26 @@ final class SyncClockProviderTests: XCTestCase {
         XCTAssertTrue(json.contains("\"rtt_ms\":5.5"))
         XCTAssertTrue(json.contains("\"status\":\"synced\""))
     }
+
+    func testPeerClockSnapshotQualityMapsToSyncedStatusWhenCoordinatorExists() {
+        let snapshot = PeerClockSnapshotMapper.snapshot(
+            localPeerID: "local",
+            coordinatorPeerID: "coord",
+            isCoordinator: false,
+            offsetMs: 10,
+            rttMs: 5,
+            confidence: 0.5,
+            nowNs: 42
+        )
+
+        XCTAssertEqual(snapshot.source, "peerclock")
+        XCTAssertEqual(snapshot.status, .synced)
+        XCTAssertEqual(snapshot.localPeerID, "local")
+        XCTAssertEqual(snapshot.coordinatorPeerID, "coord")
+        XCTAssertFalse(snapshot.isCoordinator)
+        XCTAssertEqual(snapshot.offsetMs, 10)
+        XCTAssertEqual(snapshot.rttMs, 5)
+        XCTAssertEqual(snapshot.confidence, 0.5)
+        XCTAssertEqual(snapshot.capturedAtPeerClockNs, 42)
+    }
 }
