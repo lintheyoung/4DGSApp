@@ -48,6 +48,74 @@ final class CaptureFormatSelectorTests: XCTestCase {
         XCTAssertEqual(selection?.reason, "best_available_60fps_depth_format")
     }
 
+    func testDepthModeCanRequireExact1080pInsteadOfChoosingTallerFormat() {
+        let selection = CaptureFormatSelector(
+            preferredTargetFPS: 60,
+            preferredWidth: 1920,
+            preferredHeight: 1080,
+            requiresExactResolution: true,
+            requiresDepthData: true
+        ).selectBestFormat(from: [
+            format(
+                cameraPosition: "front",
+                lens: "true_depth",
+                width: 1920,
+                height: 1440,
+                maxFPS: 60,
+                depthFormats: [
+                    depthFormat(width: 640, height: 480, maxFPS: 30)
+                ]
+            ),
+            format(
+                cameraPosition: "front",
+                lens: "true_depth",
+                width: 1920,
+                height: 1080,
+                maxFPS: 60,
+                depthFormats: [
+                    depthFormat(width: 640, height: 360, maxFPS: 30)
+                ]
+            )
+        ])
+
+        XCTAssertEqual(selection?.format.width, 1920)
+        XCTAssertEqual(selection?.format.height, 1080)
+        XCTAssertEqual(selection?.targetFPS, 60)
+    }
+
+    func testCaptureModePresetsSelectExpectedCameraModes() {
+        let formats = [
+            format(cameraPosition: "back", lens: "wide", width: 1920, height: 1080, maxFPS: 120),
+            format(cameraPosition: "front", lens: "true_depth", width: 1920, height: 1080, maxFPS: 120),
+            format(
+                cameraPosition: "front",
+                lens: "true_depth",
+                width: 1920,
+                height: 1080,
+                maxFPS: 60,
+                depthFormats: [
+                    depthFormat(width: 640, height: 360, maxFPS: 30)
+                ]
+            )
+        ]
+
+        let back = CaptureModePreset.backWide1080p120.selectBestFormat(from: formats)
+        XCTAssertEqual(back?.format.cameraPosition, "back")
+        XCTAssertEqual(back?.format.lens, "wide")
+        XCTAssertEqual(back?.targetFPS, 120)
+
+        let front = CaptureModePreset.frontTrueDepth1080p120.selectBestFormat(from: formats)
+        XCTAssertEqual(front?.format.cameraPosition, "front")
+        XCTAssertEqual(front?.format.lens, "true_depth")
+        XCTAssertEqual(front?.targetFPS, 120)
+
+        let depth = CaptureModePreset.frontTrueDepth1080p60Depth.selectBestFormat(from: formats)
+        XCTAssertEqual(depth?.format.cameraPosition, "front")
+        XCTAssertEqual(depth?.format.lens, "true_depth")
+        XCTAssertEqual(depth?.targetFPS, 60)
+        XCTAssertFalse(depth?.format.depthFormats.isEmpty ?? true)
+    }
+
     func testDefaultSelectorDoesNotFallBackTo60FPSForFrontCameraTestBuild() {
         let selection = CaptureFormatSelector().selectBestFormat(from: [
             format(cameraPosition: "front", lens: "true_depth", width: 1920, height: 1080, maxFPS: 60),
@@ -294,11 +362,11 @@ final class CaptureFormatIdentityTests: XCTestCase {
 }
 
 final class CaptureCameraDiscoveryPreferenceTests: XCTestCase {
-    func testFrontCameraTestBuildUsesFrontTrueDepthDiscovery() {
-        XCTAssertEqual(CaptureCameraDiscoveryPreference.position, .front)
+    func testScannerDiscoversFrontAndBackCameraTypes() {
+        XCTAssertEqual(CaptureCameraDiscoveryPreference.positions, [.back, .front])
         XCTAssertEqual(
             CaptureCameraDiscoveryPreference.deviceTypes,
-            [.builtInTrueDepthCamera, .builtInWideAngleCamera]
+            [.builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera, .builtInTrueDepthCamera]
         )
     }
 }

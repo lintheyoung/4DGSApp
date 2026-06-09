@@ -8,9 +8,19 @@ struct ContentView: View {
     @State private var freeDiskBytes: Int64?
     @State private var permissionStatus = PermissionStatus.current(motionAvailable: nil)
     @State private var isPreviewVisible = true
+    @State private var selectedCaptureMode = CaptureModePreset.backWide1080p120
+    @State private var exposurePreset = ExposurePreset.auto
+    @State private var usesManualISO = false
+    @State private var manualISO = 100.0
+    @State private var usesManualWhiteBalance = false
+    @State private var manualWhiteBalanceTemperature = 5200.0
+    @State private var manualWhiteBalanceTint = 0.0
+    @State private var usesManualFocus = false
+    @State private var manualLensPosition = 1.0
+    @State private var manualZoomFactor = 1.0
+    @State private var autoParameterSettleEnabled = true
 
     private let scanner = DeviceCapabilityScanner()
-    private let selector = CaptureFormatSelector(preferredTargetFPS: 60, requiresDepthData: true)
     private let diskSpaceMonitor = DiskSpaceMonitor()
 
     var body: some View {
@@ -24,6 +34,9 @@ struct ContentView: View {
                 )
 
                 PermissionStatusView(status: permissionStatus)
+
+                CaptureModePickerView(selectedMode: $selectedCaptureMode)
+                    .disabled(isRecording || isBusy)
 
                 CaptureConfigView(selection: selection)
 
@@ -40,6 +53,20 @@ struct ContentView: View {
                 }
 
                 CameraTelemetryView(presentation: telemetryPresentation)
+
+                ManualCaptureControlsView(
+                    exposurePreset: $exposurePreset,
+                    usesManualISO: $usesManualISO,
+                    manualISO: $manualISO,
+                    usesManualWhiteBalance: $usesManualWhiteBalance,
+                    manualWhiteBalanceTemperature: $manualWhiteBalanceTemperature,
+                    manualWhiteBalanceTint: $manualWhiteBalanceTint,
+                    usesManualFocus: $usesManualFocus,
+                    manualLensPosition: $manualLensPosition,
+                    manualZoomFactor: $manualZoomFactor,
+                    autoParameterSettleEnabled: $autoParameterSettleEnabled
+                )
+                .disabled(isRecording || isBusy)
 
                 RecordingView(
                     state: camera.state,
@@ -90,6 +117,9 @@ struct ContentView: View {
                     scanDevice()
                 }
             }
+            .onChange(of: selectedCaptureMode) { _, _ in
+                scanDevice()
+            }
         }
     }
 
@@ -136,6 +166,23 @@ struct ContentView: View {
         }
     }
 
+    private var currentManualSettings: ManualCaptureSettings {
+        let isoMode: ManualCaptureSettings.ISOMode = usesManualISO ? .manual(manualISO) : .auto
+        let whiteBalanceMode: ManualCaptureSettings.WhiteBalanceMode = usesManualWhiteBalance
+            ? .manual(temperature: manualWhiteBalanceTemperature, tint: manualWhiteBalanceTint)
+            : .lockCurrent
+        let focusMode: ManualCaptureSettings.FocusMode = usesManualFocus ? .manual(manualLensPosition) : .lockCurrent
+
+        return ManualCaptureSettings(
+            exposureMode: exposurePreset.exposureMode,
+            isoMode: isoMode,
+            whiteBalanceMode: whiteBalanceMode,
+            focusMode: focusMode,
+            zoomFactor: manualZoomFactor,
+            autoParameterSettleEnabled: autoParameterSettleEnabled
+        )
+    }
+
     private var needsPermissionRequest: Bool {
         AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined ||
             AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
@@ -176,7 +223,7 @@ struct ContentView: View {
     private func scanDevice() {
         let scannedCapabilities = scanner.scan()
         capabilities = scannedCapabilities
-        selection = selector.selectBestFormat(from: scannedCapabilities.formats)
+        selection = selectedCaptureMode.selectBestFormat(from: scannedCapabilities.formats)
         freeDiskBytes = diskSpaceMonitor.freeBytes()
         permissionStatus = PermissionStatus.current(motionAvailable: scannedCapabilities.motionAvailable)
     }
@@ -205,7 +252,8 @@ struct ContentView: View {
             print("[RigCapture] start ignored; readiness guard failed")
             return
         }
-        let config = CaptureConfig.manualHighFPSDefault(
+
+        let config = currentManualSettings.captureConfig(
             selectedFormat: selection.format,
             targetFPS: selection.targetFPS
         )
@@ -216,6 +264,69 @@ struct ContentView: View {
             await MainActor.run {
                 freeDiskBytes = diskSpaceMonitor.freeBytes()
             }
+        }
+    }
+}
+
+private struct CaptureModePickerView: View {
+    @Binding var selectedMode: CaptureModePreset
+
+    var body: some View {
+        Section("Capture Mode") {
+            Picker("Camera", selection: $selectedMode) {
+                ForEach(CaptureModePreset.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+        }
+    }
+}
+
+private struct ManualCaptureControlsView: View {
+    @Binding var exposurePreset: ExposurePreset
+    @Binding var usesManualISO: Bool
+    @Binding var manualISO: Double
+    @Binding var usesManualWhiteBalance: Bool
+    @Binding var manualWhiteBalanceTemperature: Double
+    @Binding var manualWhiteBalanceTint: Double
+    @Binding var usesManualFocus: Bool
+    @Binding var manualLensPosition: Double
+    @Binding var manualZoomFactor: Double
+    @Binding var autoParameterSettleEnabled: Bool
+
+    var body: some View {
+        Section("Manual Controls") {
+            Picker("Shutter", selection: $exposurePreset) {
+                ForEach(ExposurePreset.allCases) { preset in
+                    Text(preset.title).tag(preset)
+                }
+            }
+
+            Toggle("Manual ISO", isOn: $usesManualISO)
+            if usesManualISO {
+                LabeledContent("ISO", value: manualISO.formatted(.number.precision(.fractionLength(0))))
+                Slider(value: $manualISO, in: 50...1600, step: 10)
+            }
+
+            Toggle("Manual White Balance", isOn: $usesManualWhiteBalance)
+            if usesManualWhiteBalance {
+                LabeledContent("Temperature", value: "\(manualWhiteBalanceTemperature.formatted(.number.precision(.fractionLength(0)))) K")
+                Slider(value: $manualWhiteBalanceTemperature, in: 2500...7500, step: 50)
+
+                LabeledContent("Tint", value: manualWhiteBalanceTint.formatted(.number.precision(.fractionLength(0))))
+                Slider(value: $manualWhiteBalanceTint, in: -50...50, step: 1)
+            }
+
+            Toggle("Manual Focus", isOn: $usesManualFocus)
+            if usesManualFocus {
+                LabeledContent("Lens Position", value: manualLensPosition.formatted(.number.precision(.fractionLength(2))))
+                Slider(value: $manualLensPosition, in: 0...1, step: 0.01)
+            }
+
+            LabeledContent("Zoom", value: "\(manualZoomFactor.formatted(.number.precision(.fractionLength(2))))x")
+            Slider(value: $manualZoomFactor, in: 1...3, step: 0.01)
+
+            Toggle("Auto Settle", isOn: $autoParameterSettleEnabled)
         }
     }
 }

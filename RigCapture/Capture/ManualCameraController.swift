@@ -459,17 +459,11 @@ final class ManualCameraController: NSObject, ObservableObject {
     }
 
     private func selectedDevice(for option: CaptureFormatOption) -> AVCaptureDevice? {
-        let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: CaptureCameraDiscoveryPreference.deviceTypes,
-            mediaType: .video,
-            position: CaptureCameraDiscoveryPreference.position
-        )
-
         if let uniqueID = option.deviceUniqueID {
-            return discovery.devices.first { $0.uniqueID == uniqueID }
+            return CaptureCameraDiscoveryPreference.devices().first { $0.uniqueID == uniqueID }
         }
 
-        let matchingLens = discovery.devices.first { device in
+        let matchingLens = CaptureCameraDiscoveryPreference.devices().first { device in
             lensName(device.deviceType) == option.lens && cameraPositionName(device.position) == option.cameraPosition
         }
 

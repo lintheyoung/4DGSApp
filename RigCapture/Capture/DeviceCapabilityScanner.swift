@@ -5,15 +5,26 @@ import Foundation
 import UIKit
 
 enum CaptureCameraDiscoveryPreference {
-    static let position: AVCaptureDevice.Position = .front
+    static let positions: [AVCaptureDevice.Position] = [.back, .front]
     static let deviceTypes: [AVCaptureDevice.DeviceType] = [
-        .builtInTrueDepthCamera,
-        .builtInWideAngleCamera
+        .builtInWideAngleCamera,
+        .builtInUltraWideCamera,
+        .builtInTelephotoCamera,
+        .builtInTrueDepthCamera
     ]
 
     static func defaultDevice() -> AVCaptureDevice? {
-        AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: position) ??
-            AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+        devices().first
+    }
+
+    static func devices() -> [AVCaptureDevice] {
+        positions.flatMap { position in
+            AVCaptureDevice.DiscoverySession(
+                deviceTypes: deviceTypes,
+                mediaType: .video,
+                position: position
+            ).devices
+        }
     }
 }
 
@@ -33,13 +44,7 @@ struct DeviceCapabilityScanner {
     private let motionManager = CMMotionManager()
 
     private func scanCameraFormats() -> [CaptureFormatOption] {
-        let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: CaptureCameraDiscoveryPreference.deviceTypes,
-            mediaType: .video,
-            position: CaptureCameraDiscoveryPreference.position
-        )
-
-        return discovery.devices.flatMap { device in
+        CaptureCameraDiscoveryPreference.devices().flatMap { device in
             device.formats.enumerated().flatMap { formatIndex, format in
                 let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
                 let pixelFormat = pixelFormatName(for: format)

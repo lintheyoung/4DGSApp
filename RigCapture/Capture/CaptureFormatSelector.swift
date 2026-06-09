@@ -6,10 +6,69 @@ struct CaptureFormatSelection: Equatable {
     let reason: String
 }
 
+enum CaptureModePreset: String, CaseIterable, Identifiable {
+    case backWide1080p120
+    case frontTrueDepth1080p120
+    case frontTrueDepth1080p60Depth
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .backWide1080p120:
+            return "Back Wide 1080p120"
+        case .frontTrueDepth1080p120:
+            return "Front TrueDepth 1080p120"
+        case .frontTrueDepth1080p60Depth:
+            return "Front TrueDepth 1080p60 + Depth"
+        }
+    }
+
+    func selectBestFormat(from formats: [CaptureFormatOption]) -> CaptureFormatSelection? {
+        selector.selectBestFormat(from: formats)
+    }
+
+    private var selector: CaptureFormatSelector {
+        switch self {
+        case .backWide1080p120:
+            return CaptureFormatSelector(
+                preferredTargetFPS: 120,
+                preferredCameraPosition: "back",
+                preferredLens: "wide",
+                preferredWidth: 1920,
+                preferredHeight: 1080,
+                requiresExactResolution: true
+            )
+        case .frontTrueDepth1080p120:
+            return CaptureFormatSelector(
+                preferredTargetFPS: 120,
+                preferredCameraPosition: "front",
+                preferredLens: "true_depth",
+                preferredWidth: 1920,
+                preferredHeight: 1080,
+                requiresExactResolution: true
+            )
+        case .frontTrueDepth1080p60Depth:
+            return CaptureFormatSelector(
+                preferredTargetFPS: 60,
+                preferredCameraPosition: "front",
+                preferredLens: "true_depth",
+                preferredWidth: 1920,
+                preferredHeight: 1080,
+                requiresExactResolution: true,
+                requiresDepthData: true
+            )
+        }
+    }
+}
+
 struct CaptureFormatSelector {
     private let preferredTargetFPS: Double
     private let preferredCameraPosition: String
     private let preferredLens: String?
+    private let preferredWidth: Int?
+    private let preferredHeight: Int?
+    private let requiresExactResolution: Bool
     private let allowLowerFPSFallback: Bool
     private let requiresDepthData: Bool
 
@@ -17,12 +76,18 @@ struct CaptureFormatSelector {
         preferredTargetFPS: Double = 120,
         preferredCameraPosition: String = "front",
         preferredLens: String? = "true_depth",
+        preferredWidth: Int? = nil,
+        preferredHeight: Int? = nil,
+        requiresExactResolution: Bool = false,
         allowLowerFPSFallback: Bool = false,
         requiresDepthData: Bool = false
     ) {
         self.preferredTargetFPS = preferredTargetFPS
         self.preferredCameraPosition = preferredCameraPosition
         self.preferredLens = preferredLens
+        self.preferredWidth = preferredWidth
+        self.preferredHeight = preferredHeight
+        self.requiresExactResolution = requiresExactResolution
         self.allowLowerFPSFallback = allowLowerFPSFallback
         self.requiresDepthData = requiresDepthData
     }
@@ -37,9 +102,10 @@ struct CaptureFormatSelector {
             lensScopedCandidates = positionCandidates
         }
 
-        let candidates = requiresDepthData
+        let depthScopedCandidates = requiresDepthData
             ? lensScopedCandidates.filter { !$0.depthFormats.isEmpty }
             : lensScopedCandidates
+        let candidates = resolutionScopedCandidates(from: depthScopedCandidates)
         guard !candidates.isEmpty else {
             return nil
         }
@@ -88,6 +154,18 @@ struct CaptureFormatSelector {
 
             return lhs.stableSortKey < rhs.stableSortKey
         }.first
+    }
+
+    private func resolutionScopedCandidates(from formats: [CaptureFormatOption]) -> [CaptureFormatOption] {
+        guard requiresExactResolution else {
+            return formats
+        }
+
+        guard let preferredWidth, let preferredHeight else {
+            return formats
+        }
+
+        return formats.filter { $0.width == preferredWidth && $0.height == preferredHeight }
     }
 
     private func bestHighFPSSelection(from formats: [CaptureFormatOption], targetFPS: Double) -> CaptureFormatSelection? {

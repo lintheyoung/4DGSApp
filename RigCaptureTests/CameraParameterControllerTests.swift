@@ -44,4 +44,73 @@ final class CaptureConfigDefaultsTests: XCTestCase {
         XCTAssertNil(config.requestedLensPosition)
         XCTAssertEqual(config.zoomFactor, 1.0)
     }
+
+    func testManualCaptureSettingsBuildsCaptureConfigWithRequestedParameters() {
+        let selectedFormat = CaptureFormatOption(
+            cameraPosition: "back",
+            lens: "wide",
+            width: 1920,
+            height: 1080,
+            minFPS: 1,
+            maxFPS: 120,
+            supportsCustomExposure: true,
+            supportsWhiteBalanceLock: true,
+            supportsFocusLock: true
+        )
+        let settings = ManualCaptureSettings(
+            exposureMode: .preset(1.0 / 240.0),
+            isoMode: .manual(320),
+            whiteBalanceMode: .manual(temperature: 5200, tint: 4),
+            focusMode: .manual(0.42),
+            zoomFactor: 1.7,
+            autoParameterSettleEnabled: false
+        )
+
+        let config = settings.captureConfig(selectedFormat: selectedFormat, targetFPS: 120)
+
+        XCTAssertEqual(config.selectedFormat, selectedFormat)
+        XCTAssertEqual(config.targetFPS, 120)
+        XCTAssertEqual(config.requestedExposureDurationSeconds, 1.0 / 240.0)
+        XCTAssertEqual(config.requestedISO, 320)
+        XCTAssertEqual(config.requestedWhiteBalanceTemperature, 5200)
+        XCTAssertEqual(config.requestedWhiteBalanceTint, 4)
+        XCTAssertEqual(config.requestedLensPosition, 0.42)
+        XCTAssertEqual(config.zoomFactor, 1.7)
+        XCTAssertEqual(config.autoParameterSettleDurationSeconds, 0)
+    }
+
+    func testManualCaptureSettingsKeepsAutoValuesNilWhenModesAreAutomatic() {
+        let selectedFormat = CaptureFormatOption(
+            cameraPosition: "front",
+            lens: "true_depth",
+            width: 1920,
+            height: 1080,
+            minFPS: 1,
+            maxFPS: 120,
+            supportsCustomExposure: true,
+            supportsWhiteBalanceLock: true,
+            supportsFocusLock: true
+        )
+
+        let config = ManualCaptureSettings.default.captureConfig(
+            selectedFormat: selectedFormat,
+            targetFPS: 120
+        )
+
+        XCTAssertNil(config.requestedExposureDurationSeconds)
+        XCTAssertNil(config.requestedISO)
+        XCTAssertNil(config.requestedWhiteBalanceTemperature)
+        XCTAssertNil(config.requestedWhiteBalanceTint)
+        XCTAssertNil(config.requestedLensPosition)
+        XCTAssertEqual(config.zoomFactor, 1)
+        XCTAssertEqual(config.autoParameterSettleDurationSeconds, 1.5)
+    }
+
+    func testExposurePresetsMapToManualCaptureSettings() {
+        XCTAssertEqual(ExposurePreset.auto.title, "Auto")
+        XCTAssertNil(ExposurePreset.auto.durationSeconds)
+        XCTAssertEqual(ExposurePreset.oneTwoFortieth.title, "1/240 s")
+        XCTAssertEqual(ExposurePreset.oneTwoFortieth.durationSeconds, 1.0 / 240.0)
+        XCTAssertEqual(ExposurePreset.oneOneThousandth.durationSeconds, 1.0 / 1000.0)
+    }
 }
