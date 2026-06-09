@@ -131,10 +131,23 @@ struct ManualCaptureSettings: Equatable {
 enum ExposurePreset: String, CaseIterable, Identifiable {
     case auto
     case oneSixtieth
+    case oneEightieth
+    case oneNinetySixth
+    case oneOneHundredth
     case oneOneTwentieth
+    case oneOneSixtieth
+    case oneOneEightieth
+    case oneTwoHundredth
     case oneTwoFortieth
+    case oneThreeTwentieth
+    case oneThreeSixtieth
     case oneFourEightieth
+    case oneSixFortieth
+    case oneEightHundredth
+    case oneNineSixtieth
     case oneOneThousandth
+    case oneTwoThousandth
+    case oneFourThousandth
 
     var id: String { rawValue }
 
@@ -144,14 +157,40 @@ enum ExposurePreset: String, CaseIterable, Identifiable {
             return "Auto"
         case .oneSixtieth:
             return "1/60 s"
+        case .oneEightieth:
+            return "1/80 s"
+        case .oneNinetySixth:
+            return "1/96 s"
+        case .oneOneHundredth:
+            return "1/100 s"
         case .oneOneTwentieth:
             return "1/120 s"
+        case .oneOneSixtieth:
+            return "1/160 s"
+        case .oneOneEightieth:
+            return "1/180 s"
+        case .oneTwoHundredth:
+            return "1/200 s"
         case .oneTwoFortieth:
             return "1/240 s"
+        case .oneThreeTwentieth:
+            return "1/320 s"
+        case .oneThreeSixtieth:
+            return "1/360 s"
         case .oneFourEightieth:
             return "1/480 s"
+        case .oneSixFortieth:
+            return "1/640 s"
+        case .oneEightHundredth:
+            return "1/800 s"
+        case .oneNineSixtieth:
+            return "1/960 s"
         case .oneOneThousandth:
             return "1/1000 s"
+        case .oneTwoThousandth:
+            return "1/2000 s"
+        case .oneFourThousandth:
+            return "1/4000 s"
         }
     }
 
@@ -161,14 +200,40 @@ enum ExposurePreset: String, CaseIterable, Identifiable {
             return nil
         case .oneSixtieth:
             return 1.0 / 60.0
+        case .oneEightieth:
+            return 1.0 / 80.0
+        case .oneNinetySixth:
+            return 1.0 / 96.0
+        case .oneOneHundredth:
+            return 1.0 / 100.0
         case .oneOneTwentieth:
             return 1.0 / 120.0
+        case .oneOneSixtieth:
+            return 1.0 / 160.0
+        case .oneOneEightieth:
+            return 1.0 / 180.0
+        case .oneTwoHundredth:
+            return 1.0 / 200.0
         case .oneTwoFortieth:
             return 1.0 / 240.0
+        case .oneThreeTwentieth:
+            return 1.0 / 320.0
+        case .oneThreeSixtieth:
+            return 1.0 / 360.0
         case .oneFourEightieth:
             return 1.0 / 480.0
+        case .oneSixFortieth:
+            return 1.0 / 640.0
+        case .oneEightHundredth:
+            return 1.0 / 800.0
+        case .oneNineSixtieth:
+            return 1.0 / 960.0
         case .oneOneThousandth:
             return 1.0 / 1000.0
+        case .oneTwoThousandth:
+            return 1.0 / 2000.0
+        case .oneFourThousandth:
+            return 1.0 / 4000.0
         }
     }
 

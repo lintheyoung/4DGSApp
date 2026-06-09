@@ -113,4 +113,33 @@ final class CaptureConfigDefaultsTests: XCTestCase {
         XCTAssertEqual(ExposurePreset.oneTwoFortieth.durationSeconds, 1.0 / 240.0)
         XCTAssertEqual(ExposurePreset.oneOneThousandth.durationSeconds, 1.0 / 1000.0)
     }
+
+    func testExposurePresetsIncludeFineGrained120FPSOptions() {
+        XCTAssertEqual(
+            ExposurePreset.allCases.map(\.title),
+            [
+                "Auto",
+                "1/60 s",
+                "1/80 s",
+                "1/96 s",
+                "1/100 s",
+                "1/120 s",
+                "1/160 s",
+                "1/180 s",
+                "1/200 s",
+                "1/240 s",
+                "1/320 s",
+                "1/360 s",
+                "1/480 s",
+                "1/640 s",
+                "1/800 s",
+                "1/960 s",
+                "1/1000 s",
+                "1/2000 s",
+                "1/4000 s"
+            ]
+        )
+        XCTAssertEqual(ExposurePreset.oneOneEightieth.durationSeconds, 1.0 / 180.0)
+        XCTAssertEqual(ExposurePreset.oneFourThousandth.durationSeconds, 1.0 / 4000.0)
+    }
 }
