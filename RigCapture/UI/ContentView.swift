@@ -3,6 +3,7 @@ import AVFoundation
 
 struct ContentView: View {
     @StateObject private var camera = ManualCameraController()
+    @StateObject private var syncProvider = PeerClockSyncProvider()
     @State private var capabilities: DeviceCapabilities?
     @State private var selection: CaptureFormatSelection?
     @State private var freeDiskBytes: Int64?
@@ -19,6 +20,10 @@ struct ContentView: View {
     @State private var manualLensPosition = 1.0
     @State private var manualZoomFactor = 1.0
     @State private var autoParameterSettleEnabled = true
+    @State private var syncDuration = SynchronizedRecordingDuration.seconds(10)
+    @State private var syncSchedule: SynchronizedRecordingSchedule?
+    @State private var syncNowNs: UInt64 = 0
+    @State private var syncTickerTask: Task<Void, Never>?
 
     private let scanner = DeviceCapabilityScanner()
     private let diskSpaceMonitor = DiskSpaceMonitor()
@@ -74,6 +79,15 @@ struct ContentView: View {
                     droppedFrameEstimate: camera.droppedFrameEstimate
                 )
 
+                SynchronizedRecordingView(
+                    presentation: synchronizedRecordingPresentation,
+                    duration: $syncDuration,
+                    isArmed: syncSchedule != nil,
+                    isBusy: isBusy,
+                    armAction: armSynchronizedRecording,
+                    cancelAction: cancelSynchronizedRecording
+                )
+
                 Section("Controls") {
                     Button {
                         toggleRecording()
@@ -116,9 +130,21 @@ struct ContentView: View {
                 if capabilities == nil {
                     scanDevice()
                 }
+                startSyncClock()
+            }
+            .onDisappear {
+                stopSyncClock()
             }
             .onChange(of: selectedCaptureMode) { _, _ in
                 scanDevice()
+            }
+            .onChange(of: camera.state) { _, newState in
+                switch newState {
+                case .idle, .completed, .failed:
+                    syncSchedule = nil
+                case .preparing, .recording, .stopping:
+                    break
+                }
             }
         }
     }
@@ -146,6 +172,14 @@ struct ContentView: View {
             targetFPS: selection?.targetFPS,
             frameCount: camera.frameCount,
             droppedFrameEstimate: camera.droppedFrameEstimate
+        )
+    }
+
+    private var synchronizedRecordingPresentation: SynchronizedRecordingPresentation {
+        SynchronizedRecordingPresentation(
+            snapshot: syncProvider.latestSnapshot,
+            schedule: syncSchedule,
+            nowNs: syncNowNs
         )
     }
 
@@ -264,6 +298,80 @@ struct ContentView: View {
             await MainActor.run {
                 freeDiskBytes = diskSpaceMonitor.freeBytes()
             }
+        }
+    }
+
+    private func armSynchronizedRecording() {
+        print("[RigCapture] sync arm tapped; state=\(camera.state); canStart=\(canStartRecording); isBusy=\(isBusy)")
+        guard !isBusy, canStartRecording, let selection else { return }
+
+        let snapshot = syncProvider.snapshot()
+        guard snapshot.status == .synced else {
+            print("[RigCapture] sync arm ignored; PeerClock status=\(snapshot.status)")
+            return
+        }
+
+        let scheduler = SynchronizedRecordingScheduler(
+            minimumLeadSeconds: 5,
+            slotIntervalSeconds: 10
+        )
+        let schedule = scheduler.schedule(
+            nowNs: snapshot.capturedAtPeerClockNs,
+            duration: syncDuration
+        )
+        syncSchedule = schedule
+        syncNowNs = snapshot.capturedAtPeerClockNs
+
+        let config = currentManualSettings.captureConfig(
+            selectedFormat: selection.format,
+            targetFPS: selection.targetFPS
+        )
+        let request = SynchronizedRecordingRequest(
+            schedule: schedule,
+            clockSnapshot: snapshot
+        )
+
+        Task {
+            print("[RigCapture] scheduled start task scheduled; slot=\(schedule.slotID)")
+            await camera.startScheduled(
+                config: config,
+                selectionReason: selection.reason,
+                request: request
+            )
+            await MainActor.run {
+                freeDiskBytes = diskSpaceMonitor.freeBytes()
+            }
+        }
+    }
+
+    private func cancelSynchronizedRecording() {
+        syncSchedule = nil
+        if isBusy || isRecording {
+            camera.stop()
+        }
+    }
+
+    private func startSyncClock() {
+        camera.setSyncClockProvider(syncProvider)
+        guard syncTickerTask == nil else { return }
+
+        syncTickerTask = Task {
+            await syncProvider.start()
+            while !Task.isCancelled {
+                let snapshot = syncProvider.snapshot()
+                await MainActor.run {
+                    syncNowNs = snapshot.capturedAtPeerClockNs
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
+    private func stopSyncClock() {
+        syncTickerTask?.cancel()
+        syncTickerTask = nil
+        Task {
+            await syncProvider.stop()
         }
     }
 }

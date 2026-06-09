@@ -1,0 +1,61 @@
+import Foundation
+
+struct SynchronizedRecordingPresentation: Equatable {
+    let snapshot: SyncClockSnapshot
+    let schedule: SynchronizedRecordingSchedule?
+    let nowNs: UInt64
+
+    var canArm: Bool {
+        snapshot.status == .synced
+    }
+
+    var statusText: String {
+        switch snapshot.status {
+        case .localOnly:
+            return "Local Only"
+        case .discovering:
+            return "Discovering"
+        case .syncing:
+            return "Syncing"
+        case .synced:
+            return "Synced"
+        case .error:
+            return "Error"
+        }
+    }
+
+    var coordinatorText: String {
+        snapshot.coordinatorPeerID ?? "--"
+    }
+
+    var localPeerText: String {
+        snapshot.localPeerID ?? "--"
+    }
+
+    var offsetText: String {
+        guard let offsetMs = snapshot.offsetMs else { return "--" }
+        return String(format: "%+.2f ms", offsetMs)
+    }
+
+    var rttText: String {
+        guard let rttMs = snapshot.rttMs else { return "--" }
+        return String(format: "%.2f ms", rttMs)
+    }
+
+    var confidenceText: String {
+        guard let confidence = snapshot.confidence else { return "--" }
+        return String(format: "%.0f%%", confidence * 100)
+    }
+
+    var slotText: String {
+        guard let schedule else { return "--" }
+        return "\(schedule.slotID)"
+    }
+
+    var countdownText: String {
+        guard let schedule else { return "--" }
+        let remainingNs = Int64(schedule.scheduledStartPeerClockNs) - Int64(nowNs)
+        let remainingSeconds = max(0, Double(remainingNs) / 1_000_000_000)
+        return String(format: "%.2f s", remainingSeconds)
+    }
+}
