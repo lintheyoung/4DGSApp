@@ -1,0 +1,15 @@
+{
+  "originHash" : "447078313cec99e572b68f2a47324625ee5271f2ba6e52402975ad8abae9147f",
+  "pins" : [
+    {
+      "identity" : "peerclock",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hakaru/PeerClock.git",
+      "state" : {
+        "revision" : "17a7542b472962d990765e84ba2353f4f66a27ac",
+        "version" : "0.4.3"
+      }
+    }
+  ],
+  "version" : 3
+}

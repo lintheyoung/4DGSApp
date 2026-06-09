@@ -26,6 +26,15 @@
   <string>RigCapture records audio synchronization signals during capture.</string>
   <key>NSMotionUsageDescription</key>
   <string>RigCapture records motion sensor data for capture diagnostics.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>RigCapture uses the local network to synchronize recording clocks across iPhones.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_peerclock._udp</string>
+    <string>_peerclockstar._tcp</string>
+    <string>_peerclock-mpc._tcp</string>
+    <string>_peerclock-mpc._udp</string>
+  </array>
   <key>UIApplicationSceneManifest</key>
   <dict>
     <key>UIApplicationSupportsMultipleScenes</key>
