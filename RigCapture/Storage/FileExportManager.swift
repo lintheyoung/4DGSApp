@@ -1,18 +1,19 @@
 import Foundation
-import SwiftUI
 import UniformTypeIdentifiers
 
 extension UTType {
     static let rigCaptureZipArchive = UTType(filenameExtension: "zip") ?? .data
 }
 
-struct ExportableSession: Transferable {
+struct ExportableSession: Identifiable, Equatable {
     let fileURL: URL
 
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .rigCaptureZipArchive) { session in
-            SentTransferredFile(session.fileURL)
-        }
+    var id: URL {
+        fileURL
+    }
+
+    var filename: String {
+        fileURL.lastPathComponent
     }
 }
 
