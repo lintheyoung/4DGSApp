@@ -46,6 +46,9 @@ final class SessionConvenienceFileGeneratorTests: XCTestCase {
         let readme = try String(contentsOf: output.appendingPathComponent("README.md"), encoding: .utf8)
         XCTAssertTrue(readme.contains("sync_time_from_start_seconds"))
         XCTAssertTrue(readme.contains("drop the first 0.2 seconds"))
+        XCTAssertTrue(readme.contains("| Layer | File | Contents |"))
+        XCTAssertTrue(readme.contains("| Raw data | `video.mp4` |"))
+        XCTAssertTrue(readme.contains("| Post-processing | `frames.csv` |"))
     }
 
     func testEmptyJSONLFilesGenerateHeaderOnlyCSVs() throws {

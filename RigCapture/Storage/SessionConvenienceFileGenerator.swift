@@ -155,17 +155,20 @@ struct SessionConvenienceFileGenerator {
 
         ## Files
 
-        - `video.mp4`: captured H.264 video.
-        - `audio.m4a`: captured microphone audio.
-        - `frames.jsonl`: authoritative per-frame timing records.
-        - `frames.csv`: tabular per-frame timing records.
-        - `imu.jsonl`: gyro, accel, gravity, and quaternion samples.
-        - `camera_params.jsonl`: authoritative camera parameter snapshots.
-        - `camera_params.csv`: tabular camera parameter snapshots.
-        - `depth_frames.jsonl`: depth metadata; empty is expected for normal 120 fps back-camera recording.
-        - `device_capabilities.json`: camera/depth capabilities for this device.
-        - `session.json`: original session manifest.
-        - `export_manifest.json`: compact machine-readable export summary.
+        | Layer | File | Contents |
+        | --- | --- | --- |
+        | Raw data | `video.mp4` | Captured H.264 video, normally 1920x1080 at the target FPS. |
+        | Raw data | `audio.m4a` | Microphone audio, AAC mono on current builds. |
+        | Raw data | `frames.jsonl` | Authoritative per-frame timing records, including local timestamps and synchronized PeerClock columns when available. |
+        | Raw data | `imu.jsonl` | Gyro, accel, gravity, and quaternion samples. |
+        | Raw data | `camera_params.jsonl` | Authoritative exposure, ISO, white-balance, focus, and zoom snapshots. |
+        | Raw data | `depth_frames.jsonl` | Depth metadata; empty is expected for normal 120 fps back-camera recording. |
+        | Raw data | `device_capabilities.json` | Camera format, FPS, and depth capability scan for this device. |
+        | Raw data | `session.json` | Original session manifest with configuration, sync plan, stats, and warnings. |
+        | Post-processing | `export_manifest.json` | Compact machine-readable summary for scripts. |
+        | Post-processing | `frames.csv` | Tabular frame timing records for Pandas, Matlab, or spreadsheets. |
+        | Post-processing | `camera_params.csv` | Tabular camera parameter snapshots for stability checks. |
+        | Post-processing | `README.md` | Field guide for this exported session. |
 
         ## Capture summary
 
