@@ -26,6 +26,7 @@ struct ContentView: View {
     @State private var syncTickerTask: Task<Void, Never>?
     @State private var syncCommandTask: Task<Void, Never>?
     @State private var handledSyncCommandIDs = Set<UUID>()
+    @State private var activeDashboardSheet: DashboardSheet?
 
     private let scanner = DeviceCapabilityScanner()
     private let diskSpaceMonitor = DiskSpaceMonitor()
@@ -34,101 +35,38 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                DeviceStatusView(
-                    capabilities: capabilities,
-                    selection: selection,
-                    freeDiskBytes: freeDiskBytes,
-                    minimumFreeBytes: diskSpaceMonitor.minimumFreeBytes
-                )
-
-                PermissionStatusView(status: permissionStatus)
-
-                CaptureModePickerView(selectedMode: $selectedCaptureMode)
-                    .disabled(isRecording || isBusy)
-
-                CaptureConfigView(selection: selection)
-
-                Section("Live Preview") {
-                    if isPreviewVisible {
-                        CameraPreviewView(session: camera.captureSession)
-                            .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                            .frame(maxWidth: .infinity)
-                            .background(Color.black)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-
-                    Toggle("Show Preview", isOn: $isPreviewVisible)
+            CaptureDashboardView(
+                captureSession: camera.captureSession,
+                readinessText: readinessText,
+                canStartRecording: canStartRecording,
+                cameraSummary: cameraSummary,
+                syncSummary: syncSummary,
+                recordingSummary: recordingSummary,
+                manualSummary: manualSummary,
+                primaryAction: dashboardPrimaryAction,
+                isPreviewVisible: isPreviewVisible,
+                requestAccessAction: needsPermissionRequest ? requestPermissions : nil,
+                scanAction: scanDevice,
+                primaryActionHandler: performDashboardPrimaryAction,
+                exportAction: {
+                    activeDashboardSheet = .recording
+                },
+                cameraCardAction: {
+                    activeDashboardSheet = .camera
+                },
+                syncCardAction: {
+                    activeDashboardSheet = .sync
+                },
+                recordingCardAction: {
+                    activeDashboardSheet = .recording
+                },
+                manualCardAction: {
+                    activeDashboardSheet = .manual
                 }
-
-                CameraTelemetryView(presentation: telemetryPresentation)
-
-                ManualCaptureControlsView(
-                    exposurePreset: $exposurePreset,
-                    usesManualISO: $usesManualISO,
-                    manualISO: $manualISO,
-                    usesManualWhiteBalance: $usesManualWhiteBalance,
-                    manualWhiteBalanceTemperature: $manualWhiteBalanceTemperature,
-                    manualWhiteBalanceTint: $manualWhiteBalanceTint,
-                    usesManualFocus: $usesManualFocus,
-                    manualLensPosition: $manualLensPosition,
-                    manualZoomFactor: $manualZoomFactor,
-                    autoParameterSettleEnabled: $autoParameterSettleEnabled
-                )
-                .disabled(isRecording || isBusy)
-
-                RecordingView(
-                    state: camera.state,
-                    frameCount: camera.frameCount,
-                    droppedFrameEstimate: camera.droppedFrameEstimate
-                )
-
-                SynchronizedRecordingView(
-                    presentation: synchronizedRecordingPresentation,
-                    duration: $syncDuration,
-                    isArmed: syncSchedule != nil,
-                    isBusy: isBusy,
-                    armAction: armSynchronizedRecording,
-                    cancelAction: cancelSynchronizedRecording
-                )
-
-                Section("Controls") {
-                    Button {
-                        toggleRecording()
-                    } label: {
-                        Label(recordingControl.title, systemImage: recordingControl.systemImage)
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!recordingControl.isEnabled)
-                }
-
-                Section("Readiness") {
-                    Label(readinessText, systemImage: readinessIcon)
-                        .foregroundStyle(canStartRecording ? .green : .secondary)
-                }
-
-                ExportView(state: camera.state)
-            }
-            .navigationTitle("RigCapture")
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Scan", systemImage: "camera.viewfinder") {
-                        scanDevice()
-                    }
-
-                    if needsPermissionRequest {
-                        Button("Request Access", systemImage: "lock.open") {
-                            requestPermissions()
-                        }
-                    }
-
-                    Button(recordingControl.title, systemImage: recordingControl.systemImage) {
-                        toggleRecording()
-                    }
-                    .disabled(!recordingControl.isEnabled)
-                }
+            )
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(item: $activeDashboardSheet) { sheet in
+                dashboardSheetView(for: sheet)
             }
             .onAppear {
                 if capabilities == nil {
@@ -152,6 +90,91 @@ struct ContentView: View {
                     break
                 }
             }
+        }
+    }
+
+    private var cameraSummary: CaptureDashboardCameraSummary {
+        CaptureDashboardCameraSummary(selection: selection)
+    }
+
+    private var syncSummary: CaptureDashboardSyncSummary {
+        CaptureDashboardSyncSummary(presentation: synchronizedRecordingPresentation)
+    }
+
+    private var recordingSummary: CaptureDashboardRecordingSummary {
+        CaptureDashboardRecordingSummary(
+            state: camera.state,
+            frameCount: camera.frameCount,
+            droppedFrameEstimate: camera.droppedFrameEstimate
+        )
+    }
+
+    private var manualSummary: CaptureDashboardManualSummary {
+        CaptureDashboardManualSummary(
+            exposurePreset: exposurePreset,
+            usesManualISO: usesManualISO,
+            manualISO: manualISO,
+            usesManualWhiteBalance: usesManualWhiteBalance,
+            manualWhiteBalanceTemperature: manualWhiteBalanceTemperature,
+            manualWhiteBalanceTint: manualWhiteBalanceTint,
+            usesManualFocus: usesManualFocus,
+            manualLensPosition: manualLensPosition,
+            manualZoomFactor: manualZoomFactor
+        )
+    }
+
+    private var dashboardPrimaryAction: CaptureDashboardPrimaryActionPresentation {
+        CaptureDashboardPrimaryActionPresentation(
+            recordingControl: recordingControl,
+            syncCanArm: synchronizedRecordingPresentation.canArm
+        )
+    }
+
+    @ViewBuilder
+    private func dashboardSheetView(for sheet: DashboardSheet) -> some View {
+        switch sheet {
+        case .camera:
+            CameraDashboardSheet(
+                selectedCaptureMode: $selectedCaptureMode,
+                isPreviewVisible: $isPreviewVisible,
+                capabilities: capabilities,
+                selection: selection,
+                freeDiskBytes: freeDiskBytes,
+                minimumFreeBytes: diskSpaceMonitor.minimumFreeBytes,
+                permissionStatus: permissionStatus,
+                isDisabled: isRecording || isBusy
+            )
+        case .sync:
+            SyncDashboardSheet(
+                presentation: synchronizedRecordingPresentation,
+                duration: $syncDuration,
+                isArmed: syncSchedule != nil,
+                isBusy: isBusy,
+                armAction: armSynchronizedRecording,
+                cancelAction: cancelSynchronizedRecording
+            )
+        case .recording:
+            RecordingDashboardSheet(
+                state: camera.state,
+                frameCount: camera.frameCount,
+                droppedFrameEstimate: camera.droppedFrameEstimate,
+                readinessText: readinessText
+            )
+        case .manual:
+            ManualDashboardSheet(
+                exposurePreset: $exposurePreset,
+                usesManualISO: $usesManualISO,
+                manualISO: $manualISO,
+                usesManualWhiteBalance: $usesManualWhiteBalance,
+                manualWhiteBalanceTemperature: $manualWhiteBalanceTemperature,
+                manualWhiteBalanceTint: $manualWhiteBalanceTint,
+                usesManualFocus: $usesManualFocus,
+                manualLensPosition: $manualLensPosition,
+                manualZoomFactor: $manualZoomFactor,
+                autoParameterSettleEnabled: $autoParameterSettleEnabled,
+                telemetryPresentation: telemetryPresentation,
+                isDisabled: isRecording || isBusy
+            )
         }
     }
 
@@ -256,10 +279,6 @@ struct ContentView: View {
         return "Low disk space"
     }
 
-    private var readinessIcon: String {
-        canStartRecording ? "checkmark.circle.fill" : "exclamationmark.circle"
-    }
-
     private func scanDevice() {
         let scannedCapabilities = scanner.scan()
         capabilities = scannedCapabilities
@@ -275,6 +294,19 @@ struct ContentView: View {
             await MainActor.run {
                 permissionStatus = PermissionStatus.current(motionAvailable: capabilities?.motionAvailable)
             }
+        }
+    }
+
+    private func performDashboardPrimaryAction() {
+        switch dashboardPrimaryAction.mode {
+        case .armSynchronizedRecording:
+            armSynchronizedRecording()
+        case .startLocalRecording:
+            toggleRecording()
+        case .stopRecording:
+            camera.stop()
+        case .disabled:
+            return
         }
     }
 
@@ -484,6 +516,26 @@ struct ContentView: View {
             await MainActor.run {
                 freeDiskBytes = diskSpaceMonitor.freeBytes()
             }
+        }
+    }
+}
+
+private enum DashboardSheet: Identifiable {
+    case camera
+    case sync
+    case recording
+    case manual
+
+    var id: String {
+        switch self {
+        case .camera:
+            return "camera"
+        case .sync:
+            return "sync"
+        case .recording:
+            return "recording"
+        case .manual:
+            return "manual"
         }
     }
 }
