@@ -150,6 +150,42 @@ final class ManualCameraController: NSObject, ObservableObject {
     }
 
     @MainActor
+    func preparePreview(config: CaptureConfig) async {
+        guard canRunPreviewFromCurrentState else { return }
+
+        do {
+            let device = try configurePreviewSession(config: config)
+            activeDevice = device
+            if !session.isRunning {
+                session.startRunning()
+            }
+            applyPreviewFocusAndZoom(
+                to: device,
+                lensPosition: config.requestedLensPosition,
+                zoomFactor: config.zoomFactor
+            )
+        } catch {
+            print("[RigCapture] preview prepare failed: \(error.localizedDescription)")
+        }
+    }
+
+    @MainActor
+    func stopPreviewIfIdle() {
+        guard canRunPreviewFromCurrentState else { return }
+        stopPreviewSession()
+    }
+
+    @MainActor
+    func updatePreviewFocus(lensPosition: Double?, zoomFactor: Double) {
+        guard canRunPreviewFromCurrentState, let activeDevice else { return }
+        applyPreviewFocusAndZoom(
+            to: activeDevice,
+            lensPosition: lensPosition,
+            zoomFactor: zoomFactor
+        )
+    }
+
+    @MainActor
     func setSyncClockProvider(_ provider: SyncClockProvider) {
         syncClockProvider = provider
     }
@@ -209,7 +245,9 @@ final class ManualCameraController: NSObject, ObservableObject {
             try videoWriter.start(url: files.videoURL, width: config.selectedFormat.width, height: config.selectedFormat.height)
 
             targetFrameDuration = 1.0 / max(config.targetFPS, 1)
-            session.startRunning()
+            if !session.isRunning {
+                session.startRunning()
+            }
             print("[RigCapture] capture session started; settling auto parameters for \(config.autoParameterSettleDurationSeconds)s")
             try await settleAutoParametersIfNeeded(durationSeconds: config.autoParameterSettleDurationSeconds)
             guard !didBeginStopping else { return }
@@ -282,6 +320,15 @@ final class ManualCameraController: NSObject, ObservableObject {
     }
 
     private var canStartFromCurrentState: Bool {
+        switch state {
+        case .idle, .completed, .failed:
+            return true
+        case .preparing, .recording, .stopping:
+            return false
+        }
+    }
+
+    private var canRunPreviewFromCurrentState: Bool {
         switch state {
         case .idle, .completed, .failed:
             return true
@@ -416,6 +463,53 @@ final class ManualCameraController: NSObject, ObservableObject {
         } else {
             output.setSampleBufferDelegate(self, queue: videoQueue)
         }
+
+        return device
+    }
+
+    private func configurePreviewSession(config: CaptureConfig) throws -> AVCaptureDevice {
+        output.setSampleBufferDelegate(nil, queue: nil)
+        outputSynchronizer?.setDelegate(nil, queue: nil)
+        outputSynchronizer = nil
+        setSampleAcceptance(false)
+
+        session.beginConfiguration()
+        session.sessionPreset = .inputPriority
+        session.inputs.forEach { session.removeInput($0) }
+        session.outputs.forEach { session.removeOutput($0) }
+        defer { session.commitConfiguration() }
+
+        guard let device = selectedDevice(for: config.selectedFormat) else {
+            throw ManualCameraStartError.noUsableCameraDevice
+        }
+
+        try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
+        guard let format = selectedFormat(on: device, option: config.selectedFormat, targetFPS: config.targetFPS),
+              let frameRateRange = selectedFrameRateRange(on: format, option: config.selectedFormat, targetFPS: config.targetFPS),
+              let duration = targetFrameDuration(
+                for: frameRateRange,
+                option: config.selectedFormat,
+                targetFPS: config.targetFPS
+              ) else {
+            throw ManualCameraStartError.noUsableCameraDevice
+        }
+
+        device.activeFormat = format
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
+
+        let input = try AVCaptureDeviceInput(device: device)
+        if CaptureFormatIdentity.requiresFrameDurationOverride(
+            optionMaxFPS: config.selectedFormat.maxFPS,
+            targetFPS: config.targetFPS
+        ) {
+            input.videoMinFrameDurationOverride = duration
+        }
+        guard session.canAddInput(input) else {
+            throw ManualCameraStartError.noUsableCameraDevice
+        }
+        session.addInput(input)
 
         return device
     }
@@ -780,6 +874,54 @@ final class ManualCameraController: NSObject, ObservableObject {
         defer { sampleAcceptanceLock.unlock() }
         let isAccepting = isAcceptingSamples
         return isAccepting
+    }
+
+    private func applyPreviewFocusAndZoom(
+        to device: AVCaptureDevice,
+        lensPosition: Double?,
+        zoomFactor: Double
+    ) {
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+
+            if let lensPosition, device.isFocusModeSupported(.locked) {
+                let clampedLensPosition = CameraParameterControllerHelpers.finiteClamp(
+                    lensPosition,
+                    min: 0,
+                    max: 1,
+                    fallback: Double(device.lensPosition)
+                )
+                device.setFocusModeLocked(lensPosition: Float(clampedLensPosition), completionHandler: nil)
+            } else if device.isFocusModeSupported(.continuousAutoFocus) {
+                device.focusMode = .continuousAutoFocus
+            } else if device.isFocusModeSupported(.autoFocus) {
+                device.focusMode = .autoFocus
+            }
+
+            let clampedZoom = CameraParameterControllerHelpers.finiteClamp(
+                zoomFactor,
+                min: Double(device.minAvailableVideoZoomFactor),
+                max: Double(device.maxAvailableVideoZoomFactor),
+                fallback: Double(device.videoZoomFactor)
+            )
+            device.videoZoomFactor = CGFloat(clampedZoom)
+
+            latestCameraParam = parameterController.snapshot(from: device, elapsedSeconds: 0)
+        } catch {
+            print("[RigCapture] preview focus update failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func stopPreviewSession() {
+        output.setSampleBufferDelegate(nil, queue: nil)
+        outputSynchronizer?.setDelegate(nil, queue: nil)
+        outputSynchronizer = nil
+        setSampleAcceptance(false)
+        if session.isRunning {
+            session.stopRunning()
+        }
+        activeDevice = nil
     }
 
     private func stopCaptureSessionForFinalization() {

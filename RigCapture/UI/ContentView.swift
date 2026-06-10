@@ -43,8 +43,11 @@ struct ContentView: View {
                 syncSummary: syncSummary,
                 recordingSummary: recordingSummary,
                 manualSummary: manualSummary,
+                focusControl: focusControl,
                 primaryAction: dashboardPrimaryAction,
                 isPreviewVisible: isPreviewVisible,
+                usesManualFocus: $usesManualFocus,
+                manualLensPosition: $manualLensPosition,
                 requestAccessAction: needsPermissionRequest ? requestPermissions : nil,
                 scanAction: scanDevice,
                 primaryActionHandler: performDashboardPrimaryAction,
@@ -71,11 +74,14 @@ struct ContentView: View {
             .onAppear {
                 if capabilities == nil {
                     scanDevice()
+                } else {
+                    startPreviewIfPossible()
                 }
                 startSyncClock()
                 startSyncCommandListener()
             }
             .onDisappear {
+                camera.stopPreviewIfIdle()
                 stopSyncClock()
                 stopSyncCommandListener()
             }
@@ -86,9 +92,26 @@ struct ContentView: View {
                 switch newState {
                 case .idle, .completed, .failed:
                     syncSchedule = nil
+                    startPreviewIfPossible()
                 case .preparing, .recording, .stopping:
                     break
                 }
+            }
+            .onChange(of: isPreviewVisible) { _, isVisible in
+                if isVisible {
+                    startPreviewIfPossible()
+                } else {
+                    camera.stopPreviewIfIdle()
+                }
+            }
+            .onChange(of: usesManualFocus) { _, _ in
+                updatePreviewFocusIfPossible()
+            }
+            .onChange(of: manualLensPosition) { _, _ in
+                updatePreviewFocusIfPossible()
+            }
+            .onChange(of: manualZoomFactor) { _, _ in
+                updatePreviewFocusIfPossible()
             }
         }
     }
@@ -120,6 +143,13 @@ struct ContentView: View {
             usesManualFocus: usesManualFocus,
             manualLensPosition: manualLensPosition,
             manualZoomFactor: manualZoomFactor
+        )
+    }
+
+    private var focusControl: CaptureDashboardFocusControlPresentation {
+        CaptureDashboardFocusControlPresentation(
+            usesManualFocus: usesManualFocus,
+            manualLensPosition: manualLensPosition
         )
     }
 
@@ -285,6 +315,7 @@ struct ContentView: View {
         selection = selectedCaptureMode.selectBestFormat(from: scannedCapabilities.formats)
         freeDiskBytes = diskSpaceMonitor.freeBytes()
         permissionStatus = PermissionStatus.current(motionAvailable: scannedCapabilities.motionAvailable)
+        startPreviewIfPossible()
     }
 
     private func requestPermissions() {
@@ -293,8 +324,36 @@ struct ContentView: View {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
             await MainActor.run {
                 permissionStatus = PermissionStatus.current(motionAvailable: capabilities?.motionAvailable)
+                scanDevice()
             }
         }
+    }
+
+    private func startPreviewIfPossible() {
+        guard isPreviewVisible,
+              !isBusy,
+              !isRecording,
+              AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
+              let selection else {
+            return
+        }
+
+        let config = currentManualSettings.captureConfig(
+            selectedFormat: selection.format,
+            targetFPS: selection.targetFPS
+        )
+
+        Task {
+            await camera.preparePreview(config: config)
+        }
+    }
+
+    private func updatePreviewFocusIfPossible() {
+        guard isPreviewVisible, !isBusy, !isRecording else { return }
+        camera.updatePreviewFocus(
+            lensPosition: usesManualFocus ? manualLensPosition : nil,
+            zoomFactor: manualZoomFactor
+        )
     }
 
     private func performDashboardPrimaryAction() {

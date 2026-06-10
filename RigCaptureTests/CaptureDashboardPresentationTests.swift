@@ -70,6 +70,30 @@ final class CaptureDashboardPresentationTests: XCTestCase {
         XCTAssertEqual(summary.secondaryText, "WB lock - Focus lock - 1.00x")
     }
 
+    func testFocusControlPresentationShowsLockedState() {
+        let presentation = CaptureDashboardFocusControlPresentation(
+            usesManualFocus: false,
+            manualLensPosition: 0.8
+        )
+
+        XCTAssertEqual(presentation.title, "Focus")
+        XCTAssertEqual(presentation.statusText, "Locked")
+        XCTAssertEqual(presentation.valueText, "Lens 0.80")
+        XCTAssertEqual(presentation.hintText, "Enable Manual Focus to adjust while previewing.")
+    }
+
+    func testFocusControlPresentationShowsManualState() {
+        let presentation = CaptureDashboardFocusControlPresentation(
+            usesManualFocus: true,
+            manualLensPosition: 0.804
+        )
+
+        XCTAssertEqual(presentation.title, "Focus")
+        XCTAssertEqual(presentation.statusText, "Manual")
+        XCTAssertEqual(presentation.valueText, "Lens 0.80")
+        XCTAssertEqual(presentation.hintText, "Drag the dial while watching preview.")
+    }
+
     func testRecordingSummaryShowsCompletedExportAvailability() {
         let summary = CaptureDashboardRecordingSummary(
             state: .completed(sessionURL: URL(fileURLWithPath: "/tmp/session")),

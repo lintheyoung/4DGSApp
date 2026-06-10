@@ -71,6 +71,21 @@ struct CaptureDashboardManualSummary: Equatable {
     }
 }
 
+struct CaptureDashboardFocusControlPresentation: Equatable {
+    let title = "Focus"
+    let statusText: String
+    let valueText: String
+    let hintText: String
+
+    init(usesManualFocus: Bool, manualLensPosition: Double) {
+        statusText = usesManualFocus ? "Manual" : "Locked"
+        valueText = "Lens \(FocusDialValue.formatted(manualLensPosition))"
+        hintText = usesManualFocus
+            ? "Drag the dial while watching preview."
+            : "Enable Manual Focus to adjust while previewing."
+    }
+}
+
 struct CaptureDashboardRecordingSummary: Equatable {
     let title = "Recording"
     let primaryText: String

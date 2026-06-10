@@ -9,8 +9,11 @@ struct CaptureDashboardView: View {
     let syncSummary: CaptureDashboardSyncSummary
     let recordingSummary: CaptureDashboardRecordingSummary
     let manualSummary: CaptureDashboardManualSummary
+    let focusControl: CaptureDashboardFocusControlPresentation
     let primaryAction: CaptureDashboardPrimaryActionPresentation
     let isPreviewVisible: Bool
+    @Binding var usesManualFocus: Bool
+    @Binding var manualLensPosition: Double
     let requestAccessAction: (() -> Void)?
     let scanAction: () -> Void
     let primaryActionHandler: () -> Void
@@ -25,6 +28,7 @@ struct CaptureDashboardView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 preview
+                focusControlView
                 cardGrid
                 actionArea
             }
@@ -91,6 +95,48 @@ struct CaptureDashboardView: View {
                         .foregroundStyle(.secondary)
                 }
         }
+    }
+
+    private var focusControlView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "scope")
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+                    .frame(width: 22)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(focusControl.title)
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
+
+                    Text(focusControl.valueText)
+                        .font(.subheadline.monospacedDigit())
+                        .fontWeight(.semibold)
+                }
+
+                Spacer(minLength: 0)
+
+                Text(focusControl.statusText)
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(usesManualFocus ? .orange : .secondary)
+
+                Toggle("Manual Focus", isOn: $usesManualFocus)
+                    .labelsHidden()
+            }
+
+            FocusDialView(value: $manualLensPosition)
+                .disabled(!usesManualFocus)
+                .opacity(usesManualFocus ? 1 : 0.42)
+
+            Text(focusControl.hintText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private var cardGrid: some View {
