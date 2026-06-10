@@ -4,6 +4,7 @@ import AVFoundation
 struct ContentView: View {
     @StateObject private var camera = ManualCameraController()
     @StateObject private var syncProvider = PeerClockSyncProvider()
+    @StateObject private var torchCueController = TorchCueController()
     @State private var capabilities: DeviceCapabilities?
     @State private var selection: CaptureFormatSelection?
     @State private var freeDiskBytes: Int64?
@@ -25,6 +26,8 @@ struct ContentView: View {
     @State private var syncNowNs: UInt64 = 0
     @State private var syncTickerTask: Task<Void, Never>?
     @State private var syncCommandTask: Task<Void, Never>?
+    @State private var pendingStartTorchCueTask: Task<Void, Never>?
+    @State private var shouldPlayCompletionTorchCue = false
     @State private var handledSyncCommandIDs = Set<UUID>()
     @State private var activeDashboardSheet: DashboardSheet?
 
@@ -83,6 +86,8 @@ struct ContentView: View {
             }
             .onDisappear {
                 camera.stopPreviewIfIdle()
+                cancelPendingStartTorchCue()
+                torchCueController.cancel()
                 stopSyncClock()
                 stopSyncCommandListener()
             }
@@ -91,9 +96,20 @@ struct ContentView: View {
             }
             .onChange(of: camera.state) { _, newState in
                 switch newState {
-                case .idle, .completed, .failed:
+                case .idle, .failed:
+                    cancelPendingStartTorchCue()
+                    shouldPlayCompletionTorchCue = false
                     syncSchedule = nil
                     startPreviewIfPossible()
+                case .completed:
+                    let shouldCue = shouldPlayCompletionTorchCue
+                    cancelPendingStartTorchCue()
+                    shouldPlayCompletionTorchCue = false
+                    syncSchedule = nil
+                    startPreviewIfPossible()
+                    if shouldCue {
+                        torchCueController.play()
+                    }
                 case .preparing, .recording, .stopping:
                     break
                 }
@@ -407,6 +423,7 @@ struct ContentView: View {
             print("[RigCapture] start ignored; readiness guard failed")
             return
         }
+        shouldPlayCompletionTorchCue = false
 
         let config = currentManualSettings.captureConfig(
             selectedFormat: selection.format,
@@ -473,6 +490,8 @@ struct ContentView: View {
     }
 
     private func cancelSynchronizedRecording() {
+        cancelPendingStartTorchCue()
+        shouldPlayCompletionTorchCue = false
         syncSchedule = nil
         if isBusy || isRecording {
             camera.stop()
@@ -583,6 +602,8 @@ struct ContentView: View {
     ) {
         syncSchedule = request.schedule
         syncNowNs = request.clockSnapshot.capturedAtPeerClockNs
+        shouldPlayCompletionTorchCue = true
+        scheduleStartTorchCue(for: request)
 
         let config = currentManualSettings.captureConfig(
             selectedFormat: selection.format,
@@ -600,6 +621,38 @@ struct ContentView: View {
                 freeDiskBytes = diskSpaceMonitor.freeBytes()
             }
         }
+    }
+
+    private func scheduleStartTorchCue(for request: SynchronizedRecordingRequest) {
+        cancelPendingStartTorchCue()
+
+        let pattern = TorchCuePattern.threeFlashes()
+        let snapshot = syncProvider.snapshot()
+        guard let delayNs = TorchCueTiming.delayNs(
+            nowNs: snapshot.capturedAtPeerClockNs,
+            scheduledStartNs: request.schedule.scheduledStartPeerClockNs,
+            pattern: pattern
+        ) else {
+            return
+        }
+
+        pendingStartTorchCueTask = Task {
+            do {
+                try await Task.sleep(nanoseconds: delayNs)
+            } catch {
+                return
+            }
+
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                torchCueController.play(pattern)
+            }
+        }
+    }
+
+    private func cancelPendingStartTorchCue() {
+        pendingStartTorchCueTask?.cancel()
+        pendingStartTorchCueTask = nil
     }
 }
 
