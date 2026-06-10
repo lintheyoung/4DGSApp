@@ -77,12 +77,20 @@ struct CaptureDashboardFocusControlPresentation: Equatable {
     let valueText: String
     let hintText: String
 
-    init(usesManualFocus: Bool, manualLensPosition: Double) {
-        statusText = usesManualFocus ? "Manual" : "Locked"
-        valueText = "Lens \(FocusDialValue.formatted(manualLensPosition))"
-        hintText = usesManualFocus
-            ? "Drag the dial while watching preview."
-            : "Enable Manual Focus to adjust while previewing."
+    init(usesManualFocus: Bool, manualLensPosition: Double, observedLensPosition: Double?) {
+        if usesManualFocus {
+            statusText = "Manual"
+            valueText = "Lens \(FocusDialValue.formatted(manualLensPosition))"
+            hintText = "Drag the dial while watching preview."
+        } else if let observedLensPosition {
+            statusText = "Auto"
+            valueText = "Auto Lens \(FocusDialValue.formatted(observedLensPosition))"
+            hintText = "Tap Lock Current to hold this focus, then fine tune with the dial."
+        } else {
+            statusText = "Auto"
+            valueText = "Auto Lens --"
+            hintText = "Waiting for preview focus telemetry."
+        }
     }
 }
 

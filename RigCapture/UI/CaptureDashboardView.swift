@@ -14,6 +14,7 @@ struct CaptureDashboardView: View {
     let isPreviewVisible: Bool
     @Binding var usesManualFocus: Bool
     @Binding var manualLensPosition: Double
+    let lockCurrentFocusAction: (() -> Void)?
     let requestAccessAction: (() -> Void)?
     let scanAction: () -> Void
     let primaryActionHandler: () -> Void
@@ -123,8 +124,17 @@ struct CaptureDashboardView: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(usesManualFocus ? .orange : .secondary)
 
-                Toggle("Manual Focus", isOn: $usesManualFocus)
-                    .labelsHidden()
+                if usesManualFocus {
+                    Toggle("Manual Focus", isOn: $usesManualFocus)
+                        .labelsHidden()
+                } else {
+                    Button("Lock Current") {
+                        lockCurrentFocusAction?()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(lockCurrentFocusAction == nil)
+                }
             }
 
             FocusDialView(value: $manualLensPosition)

@@ -73,19 +73,33 @@ final class CaptureDashboardPresentationTests: XCTestCase {
     func testFocusControlPresentationShowsLockedState() {
         let presentation = CaptureDashboardFocusControlPresentation(
             usesManualFocus: false,
-            manualLensPosition: 0.8
+            manualLensPosition: 0.8,
+            observedLensPosition: 0.42
         )
 
         XCTAssertEqual(presentation.title, "Focus")
-        XCTAssertEqual(presentation.statusText, "Locked")
-        XCTAssertEqual(presentation.valueText, "Lens 0.80")
-        XCTAssertEqual(presentation.hintText, "Enable Manual Focus to adjust while previewing.")
+        XCTAssertEqual(presentation.statusText, "Auto")
+        XCTAssertEqual(presentation.valueText, "Auto Lens 0.42")
+        XCTAssertEqual(presentation.hintText, "Tap Lock Current to hold this focus, then fine tune with the dial.")
+    }
+
+    func testFocusControlPresentationShowsWaitingAutofocusValue() {
+        let presentation = CaptureDashboardFocusControlPresentation(
+            usesManualFocus: false,
+            manualLensPosition: 0.8,
+            observedLensPosition: nil
+        )
+
+        XCTAssertEqual(presentation.statusText, "Auto")
+        XCTAssertEqual(presentation.valueText, "Auto Lens --")
+        XCTAssertEqual(presentation.hintText, "Waiting for preview focus telemetry.")
     }
 
     func testFocusControlPresentationShowsManualState() {
         let presentation = CaptureDashboardFocusControlPresentation(
             usesManualFocus: true,
-            manualLensPosition: 0.804
+            manualLensPosition: 0.804,
+            observedLensPosition: 0.42
         )
 
         XCTAssertEqual(presentation.title, "Focus")

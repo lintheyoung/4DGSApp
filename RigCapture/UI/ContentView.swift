@@ -48,6 +48,7 @@ struct ContentView: View {
                 isPreviewVisible: isPreviewVisible,
                 usesManualFocus: $usesManualFocus,
                 manualLensPosition: $manualLensPosition,
+                lockCurrentFocusAction: canLockCurrentFocus ? lockCurrentFocus : nil,
                 requestAccessAction: needsPermissionRequest ? requestPermissions : nil,
                 scanAction: scanDevice,
                 primaryActionHandler: performDashboardPrimaryAction,
@@ -149,7 +150,8 @@ struct ContentView: View {
     private var focusControl: CaptureDashboardFocusControlPresentation {
         CaptureDashboardFocusControlPresentation(
             usesManualFocus: usesManualFocus,
-            manualLensPosition: manualLensPosition
+            manualLensPosition: manualLensPosition,
+            observedLensPosition: camera.latestCameraParam?.lensPosition
         )
     }
 
@@ -203,6 +205,8 @@ struct ContentView: View {
                 manualZoomFactor: $manualZoomFactor,
                 autoParameterSettleEnabled: $autoParameterSettleEnabled,
                 telemetryPresentation: telemetryPresentation,
+                observedLensPosition: camera.latestCameraParam?.lensPosition,
+                lockCurrentFocusAction: canLockCurrentFocus ? lockCurrentFocus : nil,
                 isDisabled: isRecording || isBusy
             )
         }
@@ -240,6 +244,13 @@ struct ContentView: View {
             schedule: syncSchedule,
             nowNs: syncNowNs
         )
+    }
+
+    private var canLockCurrentFocus: Bool {
+        !usesManualFocus &&
+            !isRecording &&
+            !isBusy &&
+            camera.latestCameraParam?.lensPosition != nil
     }
 
     private var isRecording: Bool {
@@ -352,6 +363,19 @@ struct ContentView: View {
         guard isPreviewVisible, !isBusy, !isRecording else { return }
         camera.updatePreviewFocus(
             lensPosition: usesManualFocus ? manualLensPosition : nil,
+            zoomFactor: manualZoomFactor
+        )
+    }
+
+    private func lockCurrentFocus() {
+        guard !isRecording, !isBusy else { return }
+        let nextLensPosition = FocusDialValue.snapped(camera.latestCameraParam?.lensPosition ?? manualLensPosition)
+        manualLensPosition = nextLensPosition
+        usesManualFocus = true
+
+        guard isPreviewVisible else { return }
+        camera.updatePreviewFocus(
+            lensPosition: nextLensPosition,
             zoomFactor: manualZoomFactor
         )
     }
@@ -624,6 +648,8 @@ struct ManualCaptureControlsView: View {
     @Binding var manualLensPosition: Double
     @Binding var manualZoomFactor: Double
     @Binding var autoParameterSettleEnabled: Bool
+    let observedLensPosition: Double?
+    let lockCurrentFocusAction: (() -> Void)?
 
     var body: some View {
         Section("Manual Controls") {
@@ -651,6 +677,12 @@ struct ManualCaptureControlsView: View {
             Toggle("Manual Focus", isOn: $usesManualFocus)
             if usesManualFocus {
                 FocusDialView(value: $manualLensPosition)
+            } else {
+                LabeledContent("Auto Lens", value: observedLensText)
+                Button("Lock Current Focus") {
+                    lockCurrentFocusAction?()
+                }
+                .disabled(lockCurrentFocusAction == nil)
             }
 
             LabeledContent("Zoom", value: "\(manualZoomFactor.formatted(.number.precision(.fractionLength(2))))x")
@@ -658,6 +690,13 @@ struct ManualCaptureControlsView: View {
 
             Toggle("Auto Settle", isOn: $autoParameterSettleEnabled)
         }
+    }
+
+    private var observedLensText: String {
+        guard let observedLensPosition else {
+            return "--"
+        }
+        return FocusDialValue.formatted(observedLensPosition)
     }
 }
 

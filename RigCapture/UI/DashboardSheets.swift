@@ -103,6 +103,8 @@ struct ManualDashboardSheet: View {
     @Binding var manualZoomFactor: Double
     @Binding var autoParameterSettleEnabled: Bool
     let telemetryPresentation: CameraTelemetryPresentation
+    let observedLensPosition: Double?
+    let lockCurrentFocusAction: (() -> Void)?
     let isDisabled: Bool
 
     var body: some View {
@@ -120,7 +122,9 @@ struct ManualDashboardSheet: View {
                     usesManualFocus: $usesManualFocus,
                     manualLensPosition: $manualLensPosition,
                     manualZoomFactor: $manualZoomFactor,
-                    autoParameterSettleEnabled: $autoParameterSettleEnabled
+                    autoParameterSettleEnabled: $autoParameterSettleEnabled,
+                    observedLensPosition: observedLensPosition,
+                    lockCurrentFocusAction: lockCurrentFocusAction
                 )
                 .disabled(isDisabled)
             }

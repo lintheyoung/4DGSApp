@@ -120,6 +120,7 @@ final class ManualCameraController: NSObject, ObservableObject {
     private var lastPTSSeconds: Double?
     private var targetFrameDuration = 1.0 / 30.0
     private var cameraSnapshotTimer: Timer?
+    private var previewCameraSnapshotTimer: Timer?
     private var internalFrameCount = 0
     private var internalDepthFrameCount = 0
     private var internalDroppedFrameEstimate = 0
@@ -164,6 +165,7 @@ final class ManualCameraController: NSObject, ObservableObject {
                 lensPosition: config.requestedLensPosition,
                 zoomFactor: config.zoomFactor
             )
+            startPreviewCameraSnapshotTimer()
         } catch {
             print("[RigCapture] preview prepare failed: \(error.localizedDescription)")
         }
@@ -209,6 +211,7 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
 
         state = .preparing
+        stopPreviewCameraSnapshotTimer()
         resetSessionStateForStart()
         print("[RigCapture] recording start entered")
         await Task.yield()
@@ -787,6 +790,28 @@ final class ManualCameraController: NSObject, ObservableObject {
         }
     }
 
+    private func startPreviewCameraSnapshotTimer() {
+        stopPreviewCameraSnapshotTimer()
+        previewCameraSnapshotTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self,
+                  self.canRunPreviewFromCurrentState,
+                  let activeDevice = self.activeDevice else {
+                return
+            }
+
+            self.latestCameraParam = self.parameterController.snapshot(
+                from: activeDevice,
+                elapsedSeconds: 0
+            )
+        }
+        previewCameraSnapshotTimer?.tolerance = 0.03
+    }
+
+    private func stopPreviewCameraSnapshotTimer() {
+        previewCameraSnapshotTimer?.invalidate()
+        previewCameraSnapshotTimer = nil
+    }
+
     private func startRecordingSidecarsIfNeeded() throws {
         guard !didStartRecordingOutputs else { return }
         guard let files = captureFiles else {
@@ -914,6 +939,7 @@ final class ManualCameraController: NSObject, ObservableObject {
     }
 
     private func stopPreviewSession() {
+        stopPreviewCameraSnapshotTimer()
         output.setSampleBufferDelegate(nil, queue: nil)
         outputSynchronizer?.setDelegate(nil, queue: nil)
         outputSynchronizer = nil
