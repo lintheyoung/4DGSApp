@@ -127,5 +127,7 @@ struct ManualDashboardSheet: View {
             .navigationTitle("Manual")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

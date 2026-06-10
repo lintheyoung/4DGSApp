@@ -591,8 +591,7 @@ struct ManualCaptureControlsView: View {
 
             Toggle("Manual Focus", isOn: $usesManualFocus)
             if usesManualFocus {
-                LabeledContent("Lens Position", value: manualLensPosition.formatted(.number.precision(.fractionLength(2))))
-                Slider(value: $manualLensPosition, in: 0...1, step: 0.01)
+                FocusDialView(value: $manualLensPosition)
             }
 
             LabeledContent("Zoom", value: "\(manualZoomFactor.formatted(.number.precision(.fractionLength(2))))x")

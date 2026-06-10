@@ -43,12 +43,15 @@
 		7ADE4D751C4D373554887163 /* PermissionStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16995A52E0C593E5F4A38201 /* PermissionStatusTests.swift */; };
 		86C0371B2894DBCBD8BE2DBB /* FrameRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBC6F35D75C92461D3C8EDD9 /* FrameRecord.swift */; };
 		8DFC87A9A9A2C92A363642BF /* JSONLWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05F1FE808966CEFBF624EAF0 /* JSONLWriterTests.swift */; };
+		8F899D1CE665B23994988948 /* FocusDialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1194DB456D1DDB34C6E2B8D2 /* FocusDialView.swift */; };
 		9C6F983EC855093654FBD920 /* DashboardSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF156CB5DB4248DDF14F921D /* DashboardSheets.swift */; };
 		9D386F7DDB6DCBB95D2B3AE0 /* DiskSpaceMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E975C13119EFF9CCFA848A46 /* DiskSpaceMonitorTests.swift */; };
 		A05C45434A7FE3C34E6F4EB4 /* SessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F01090434910B5E10B00437 /* SessionManager.swift */; };
 		A28648E9190AED6757134F3D /* CaptureFormatOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DF331FEDEE655BCD9F2C10E /* CaptureFormatOption.swift */; };
+		A2983A7B91F97CD5A0446819 /* FocusDialPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7160E8FE71EEB8A880F4C66B /* FocusDialPresentationTests.swift */; };
 		A379283A8B5C12CD7704389D /* RecordingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F125D799A1BA37CE6D2706C0 /* RecordingState.swift */; };
 		A853993C5E1184852D5EE10C /* CaptureConfigView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4387561E619F6FCDB7D07B7F /* CaptureConfigView.swift */; };
+		A9C744348D1507EC2E3B7679 /* FocusDialPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE17ED857BFD229540D7649 /* FocusDialPresentation.swift */; };
 		AA8C588C9BF4AC9B6005C78A /* CaptureConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 548E0A47163D1280EC759884 /* CaptureConfig.swift */; };
 		B0562975DFD7BC572CDBD792 /* SessionManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB03C519D368380816C7F492 /* SessionManagerTests.swift */; };
 		B199772A71FE7D368307718D /* DiskSpaceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F05F22150A8A2D4E88ABAA /* DiskSpaceMonitor.swift */; };
@@ -92,6 +95,7 @@
 		0B1FA93C1F97FF1FF8E3A282 /* SyncClockProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncClockProviderTests.swift; sourceTree = "<group>"; };
 		0DBC192121C488DBCCA1D38C /* MotionLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionLogger.swift; sourceTree = "<group>"; };
 		0F47CEB6F24D0080B8AD2F59 /* SessionManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionManifest.swift; sourceTree = "<group>"; };
+		1194DB456D1DDB34C6E2B8D2 /* FocusDialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusDialView.swift; sourceTree = "<group>"; };
 		12F097DBA027EB6EA788D0A8 /* ManualCameraController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualCameraController.swift; sourceTree = "<group>"; };
 		164B7D6415C91F025B25B7FD /* RecordingWarmupGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingWarmupGate.swift; sourceTree = "<group>"; };
 		16995A52E0C593E5F4A38201 /* PermissionStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStatusTests.swift; sourceTree = "<group>"; };
@@ -122,6 +126,8 @@
 		5BC4DF432D7794F92799C79D /* CameraParameterController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParameterController.swift; sourceTree = "<group>"; };
 		601FAC9B3A9F4D99F35F6C19 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		6930CA91AE54247FBF0973A3 /* DepthFormatOption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepthFormatOption.swift; sourceTree = "<group>"; };
+		6CE17ED857BFD229540D7649 /* FocusDialPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusDialPresentation.swift; sourceTree = "<group>"; };
+		7160E8FE71EEB8A880F4C66B /* FocusDialPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusDialPresentationTests.swift; sourceTree = "<group>"; };
 		769CE4F8104E26C81421CFD3 /* CaptureDashboardPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureDashboardPresentationTests.swift; sourceTree = "<group>"; };
 		7AF85E70A6C1756DADA99E38 /* IMURecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IMURecord.swift; sourceTree = "<group>"; };
 		7D070E852441C088F298EFB7 /* JSONLWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONLWriter.swift; sourceTree = "<group>"; };
@@ -180,6 +186,7 @@
 				B9D2A42F5F6AF0FBE6E161F8 /* DashboardStatusCard.swift */,
 				914BF936C1383BAF45AB2BF7 /* DeviceStatusView.swift */,
 				9D1C4C60257C0D9D7C03B504 /* ExportView.swift */,
+				1194DB456D1DDB34C6E2B8D2 /* FocusDialView.swift */,
 				566405E767920ECB9E7FEAA7 /* PermissionStatusView.swift */,
 				96D9AC0A9ED1B8B6F00F64DF /* RecordingView.swift */,
 				A40AA81341077E5DEE33D8D2 /* SynchronizedRecordingView.swift */,
@@ -241,6 +248,7 @@
 				6930CA91AE54247FBF0973A3 /* DepthFormatOption.swift */,
 				C5D733635DB8A5AC96B4ECEB /* DepthFrameRecord.swift */,
 				385650AF6CB820F51D253608 /* DeviceCapabilities.swift */,
+				6CE17ED857BFD229540D7649 /* FocusDialPresentation.swift */,
 				DBC6F35D75C92461D3C8EDD9 /* FrameRecord.swift */,
 				7AF85E70A6C1756DADA99E38 /* IMURecord.swift */,
 				D7FB40EA4DF593BEAEBDF593 /* PermissionStatus.swift */,
@@ -306,6 +314,7 @@
 				3B476BCA5F2CE56CE6DC1EBC /* CaptureFormatSelectorTests.swift */,
 				575E41F634B5B56D03A235B8 /* DepthFrameRecordTests.swift */,
 				E975C13119EFF9CCFA848A46 /* DiskSpaceMonitorTests.swift */,
+				7160E8FE71EEB8A880F4C66B /* FocusDialPresentationTests.swift */,
 				CA7E581705BE259567191FD6 /* FrameRecordTests.swift */,
 				05F1FE808966CEFBF624EAF0 /* JSONLWriterTests.swift */,
 				81A65C80F6F7D042A3F431E3 /* MotionLoggerTests.swift */,
@@ -411,6 +420,7 @@
 				68A05188BF9D06010E2176C8 /* CaptureFormatSelectorTests.swift in Sources */,
 				C6601AD99328E98F8517E123 /* DepthFrameRecordTests.swift in Sources */,
 				9D386F7DDB6DCBB95D2B3AE0 /* DiskSpaceMonitorTests.swift in Sources */,
+				A2983A7B91F97CD5A0446819 /* FocusDialPresentationTests.swift in Sources */,
 				5FFA50D097876168E132EE37 /* FrameRecordTests.swift in Sources */,
 				8DFC87A9A9A2C92A363642BF /* JSONLWriterTests.swift in Sources */,
 				DE7E268C37B918E8D823771F /* MotionLoggerTests.swift in Sources */,
@@ -453,6 +463,8 @@
 				B199772A71FE7D368307718D /* DiskSpaceMonitor.swift in Sources */,
 				EAA9AF8F757C581F1D00B9C5 /* ExportView.swift in Sources */,
 				04C17173FD4976580D3D32DE /* FileExportManager.swift in Sources */,
+				A9C744348D1507EC2E3B7679 /* FocusDialPresentation.swift in Sources */,
+				8F899D1CE665B23994988948 /* FocusDialView.swift in Sources */,
 				86C0371B2894DBCBD8BE2DBB /* FrameRecord.swift in Sources */,
 				E0E7C8C88CFA731336644AEF /* IMURecord.swift in Sources */,
 				105BF30C09FEDCF34A81552F /* JSONLWriter.swift in Sources */,
