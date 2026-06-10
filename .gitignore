@@ -1,5 +1,6 @@
 .worktrees/
 .superpowers/
+.DS_Store
 device_pull/
 device_pull_*/
 crash_pull/
