@@ -2,10 +2,7 @@ import SwiftUI
 
 struct FocusDialView: View {
     @Binding var value: Double
-    @State private var dragStartValue: Double?
-
-    private let tickSlotWidth: CGFloat = 9
-    private let pointsPerStep: CGFloat = 8
+    @State private var feedbackTrigger = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -17,12 +14,12 @@ struct FocusDialView: View {
                     .foregroundStyle(.secondary)
             }
 
-            dial
+            wheelPicker
 
             HStack {
-                Text("Far")
+                Text("Far 0.00")
                 Spacer()
-                Text("Near")
+                Text("Near 1.00")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -34,71 +31,48 @@ struct FocusDialView: View {
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment:
-                value = FocusDialValue.snapped(value + FocusDialValue.step)
+                setSelectionIndex(FocusDialValue.index(for: value) + 1)
             case .decrement:
-                value = FocusDialValue.snapped(value - FocusDialValue.step)
+                setSelectionIndex(FocusDialValue.index(for: value) - 1)
             @unknown default:
                 break
             }
         }
     }
 
-    private var dial: some View {
-        GeometryReader { proxy in
-            let presentation = FocusDialPresentation(value: value)
-            let snappedValue = FocusDialValue.snapped(value)
-            let selectedTickIndex = CGFloat(snappedValue / FocusDialValue.step)
+    private var wheelPicker: some View {
+        let presentation = FocusDialPresentation(value: value)
 
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.secondary.opacity(0.12))
-
-                HStack(alignment: .center, spacing: 0) {
-                    ForEach(presentation.ticks) { tick in
-                        FocusDialTickMark(tick: tick)
-                            .frame(width: tickSlotWidth)
-                    }
-                }
-                .padding(.horizontal, max(0, proxy.size.width / 2 - tickSlotWidth / 2))
-                .offset(x: -selectedTickIndex * tickSlotWidth)
-                .animation(.snappy(duration: 0.12), value: snappedValue)
-
-                Rectangle()
-                    .fill(Color.accentColor)
-                    .frame(width: 2, height: 48)
-                    .shadow(color: Color.accentColor.opacity(0.35), radius: 4)
+        return Picker("Lens Position", selection: selectionBinding) {
+            ForEach(presentation.options) { option in
+                Text(option.label)
+                    .font(.title3.monospacedDigit())
+                    .tag(option.index)
             }
-            .clipped()
-            .contentShape(Rectangle())
-            .gesture(dragGesture)
         }
-        .frame(height: 72)
+        .pickerStyle(.wheel)
+        .frame(height: 126)
+        .clipped()
+        .sensoryFeedback(.selection, trigger: feedbackTrigger)
     }
 
-    private var dragGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { gesture in
-                if dragStartValue == nil {
-                    dragStartValue = value
-                }
-
-                let stepDelta = gesture.translation.width / pointsPerStep
-                let nextValue = (dragStartValue ?? value) + Double(stepDelta) * FocusDialValue.step
-                value = FocusDialValue.snapped(nextValue)
+    private var selectionBinding: Binding<Int> {
+        Binding(
+            get: {
+                FocusDialValue.index(for: value)
+            },
+            set: { newIndex in
+                setSelectionIndex(newIndex)
             }
-            .onEnded { _ in
-                dragStartValue = nil
-            }
+        )
     }
-}
 
-private struct FocusDialTickMark: View {
-    let tick: FocusDialTick
-
-    var body: some View {
-        Rectangle()
-            .fill(tick.isMajor ? Color.primary.opacity(0.7) : Color.secondary.opacity(0.5))
-            .frame(width: tick.isMajor ? 1.5 : 1, height: tick.isMajor ? 32 : 18)
-            .frame(maxHeight: .infinity, alignment: .center)
+    private func setSelectionIndex(_ index: Int) {
+        let nextValue = FocusDialValue.value(for: index)
+        guard FocusDialValue.index(for: nextValue) != FocusDialValue.index(for: value) else {
+            return
+        }
+        value = nextValue
+        feedbackTrigger &+= 1
     }
 }

@@ -13,14 +13,21 @@ final class FocusDialPresentationTests: XCTestCase {
         XCTAssertEqual(FocusDialValue.formatted(1), "1.00")
     }
 
-    func testBuildsOnePercentTicksWithMajorMarks() {
-        let presentation = FocusDialPresentation(value: 0.8)
+    func testMapsLensPositionValuesToWheelIndexes() {
+        XCTAssertEqual(FocusDialValue.index(for: -0.2), 0)
+        XCTAssertEqual(FocusDialValue.index(for: 0.804), 80)
+        XCTAssertEqual(FocusDialValue.index(for: 1.2), 100)
+        XCTAssertEqual(FocusDialValue.value(for: 80), 0.8, accuracy: 0.000001)
+    }
+
+    func testBuildsOnePercentWheelOptionsInAscendingLensOrder() {
+        let presentation = FocusDialPresentation(value: 0.804)
 
         XCTAssertEqual(presentation.valueText, "0.80")
-        XCTAssertEqual(presentation.ticks.count, 101)
-        XCTAssertTrue(presentation.ticks[0].isMajor)
-        XCTAssertFalse(presentation.ticks[1].isMajor)
-        XCTAssertTrue(presentation.ticks[10].isMajor)
-        XCTAssertEqual(presentation.ticks[80].value, 0.8)
+        XCTAssertEqual(presentation.selectionIndex, 80)
+        XCTAssertEqual(presentation.options.count, 101)
+        XCTAssertEqual(presentation.options[0].label, "0.00")
+        XCTAssertEqual(presentation.options[80].label, "0.80")
+        XCTAssertEqual(presentation.options[100].label, "1.00")
     }
 }
