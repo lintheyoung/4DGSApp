@@ -10,6 +10,7 @@
 		00396660722F47A021E9AA5C /* CaptureFormatSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA00F92432DED4E092B0028 /* CaptureFormatSelector.swift */; };
 		04C17173FD4976580D3D32DE /* FileExportManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D605CFB72D25B4938D593D52 /* FileExportManager.swift */; };
 		06EE70ED1F0F5DBED05F7E05 /* ExportManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11DFD63F069171E8565651E7 /* ExportManifest.swift */; };
+		085CE5D33F9A8E5010DF7421 /* SessionExportPackageBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22CB28F8E09203A879738F97 /* SessionExportPackageBuilderTests.swift */; };
 		0A9C848B9B5AB0FD84811D77 /* SynchronizedRecordingPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 231F3ABEFB0BE094F7FAD30B /* SynchronizedRecordingPresentationTests.swift */; };
 		0D0AAB3293F6F259F08C5814 /* SessionConvenienceFileGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCCF0E1AF28996B6C5974FD4 /* SessionConvenienceFileGenerator.swift */; };
 		0E8A1672E2A3D2F0707C2DFF /* RecordingStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 591BC171FC471EA1FB60D659 /* RecordingStats.swift */; };
@@ -65,6 +66,7 @@
 		C23A8AEB1EBD408FB4EDEBA6 /* MotionLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DBC192121C488DBCCA1D38C /* MotionLogger.swift */; };
 		C2CC595802B5B48EC0C24125 /* CSVWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451D68B5D933B2609D754C90 /* CSVWriter.swift */; };
 		C2E40FB733C9668020823C43 /* RecordingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D9AC0A9ED1B8B6F00F64DF /* RecordingView.swift */; };
+		C2F74C771BB232F3EE8C2CAF /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 74C02A732E8E095E197557C7 /* ZIPFoundation */; };
 		C5B4417175D15C75FC47F8FE /* TorchCueController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AE3C26B4BE818170C7C0021 /* TorchCueController.swift */; };
 		C6601AD99328E98F8517E123 /* DepthFrameRecordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575E41F634B5B56D03A235B8 /* DepthFrameRecordTests.swift */; };
 		CEAFBBC9ABD444C6A5A917DA /* SessionConvenienceFileGeneratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8634F86540CC21221164BFCC /* SessionConvenienceFileGeneratorTests.swift */; };
@@ -75,6 +77,7 @@
 		E0E7C8C88CFA731336644AEF /* IMURecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AF85E70A6C1756DADA99E38 /* IMURecord.swift */; };
 		E1ED380AECD62213DB4B6B75 /* SynchronizedRecordingPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A984B35EC1B91409D1C4A1E8 /* SynchronizedRecordingPresentation.swift */; };
 		E286CC04BE556CFD9A6F921F /* CameraTelemetryPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EB734349BEAE3C86B82DFB7 /* CameraTelemetryPresentation.swift */; };
+		E48BF553C747CFEA385F53EE /* SessionExportPackageBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D761DB02F5854763A6C39FA7 /* SessionExportPackageBuilder.swift */; };
 		E8C098E24FBDB5437C6579D1 /* RecordingWarmupGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 164B7D6415C91F025B25B7FD /* RecordingWarmupGate.swift */; };
 		EA3EAB7B5A611318531C7490 /* CaptureDashboardPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769CE4F8104E26C81421CFD3 /* CaptureDashboardPresentationTests.swift */; };
 		EAA9AF8F757C581F1D00B9C5 /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1C4C60257C0D9D7C03B504 /* ExportView.swift */; };
@@ -110,6 +113,7 @@
 		16995A52E0C593E5F4A38201 /* PermissionStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStatusTests.swift; sourceTree = "<group>"; };
 		17337B3622747377EB352426 /* VideoFileWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFileWriter.swift; sourceTree = "<group>"; };
 		1EB734349BEAE3C86B82DFB7 /* CameraTelemetryPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraTelemetryPresentation.swift; sourceTree = "<group>"; };
+		22CB28F8E09203A879738F97 /* SessionExportPackageBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionExportPackageBuilderTests.swift; sourceTree = "<group>"; };
 		231F3ABEFB0BE094F7FAD30B /* SynchronizedRecordingPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SynchronizedRecordingPresentationTests.swift; sourceTree = "<group>"; };
 		24874BED39DBC995C93D6F25 /* SynchronizedRecordingSchedulerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SynchronizedRecordingSchedulerTests.swift; sourceTree = "<group>"; };
 		26B4CD79FE4D0C97E9BD7D03 /* TorchCuePatternTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorchCuePatternTests.swift; sourceTree = "<group>"; };
@@ -167,6 +171,7 @@
 		CA7E581705BE259567191FD6 /* FrameRecordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameRecordTests.swift; sourceTree = "<group>"; };
 		D28AC44BB14926899CCE438D /* CameraParamRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParamRecord.swift; sourceTree = "<group>"; };
 		D605CFB72D25B4938D593D52 /* FileExportManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileExportManager.swift; sourceTree = "<group>"; };
+		D761DB02F5854763A6C39FA7 /* SessionExportPackageBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionExportPackageBuilder.swift; sourceTree = "<group>"; };
 		D7FB40EA4DF593BEAEBDF593 /* PermissionStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStatus.swift; sourceTree = "<group>"; };
 		DBC6F35D75C92461D3C8EDD9 /* FrameRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameRecord.swift; sourceTree = "<group>"; };
 		E975C13119EFF9CCFA848A46 /* DiskSpaceMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskSpaceMonitorTests.swift; sourceTree = "<group>"; };
@@ -184,6 +189,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EBDE42C9548994EC1EB1BC96 /* PeerClock in Frameworks */,
+				C2F74C771BB232F3EE8C2CAF /* ZIPFoundation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -288,6 +294,7 @@
 				D605CFB72D25B4938D593D52 /* FileExportManager.swift */,
 				7D070E852441C088F298EFB7 /* JSONLWriter.swift */,
 				FCCF0E1AF28996B6C5974FD4 /* SessionConvenienceFileGenerator.swift */,
+				D761DB02F5854763A6C39FA7 /* SessionExportPackageBuilder.swift */,
 				3F01090434910B5E10B00437 /* SessionManager.swift */,
 			);
 			path = Storage;
@@ -346,6 +353,7 @@
 				3B4219C408AA7235A6F5FC28 /* RecordingWarmupGateTests.swift */,
 				55B1E561558F58933B59A936 /* ScheduledCaptureGateTests.swift */,
 				8634F86540CC21221164BFCC /* SessionConvenienceFileGeneratorTests.swift */,
+				22CB28F8E09203A879738F97 /* SessionExportPackageBuilderTests.swift */,
 				BB03C519D368380816C7F492 /* SessionManagerTests.swift */,
 				0B1FA93C1F97FF1FF8E3A282 /* SyncClockProviderTests.swift */,
 				231F3ABEFB0BE094F7FAD30B /* SynchronizedRecordingPresentationTests.swift */,
@@ -390,6 +398,7 @@
 			name = RigCapture;
 			packageProductDependencies = (
 				0C146744EEE8E261FD6B9541 /* PeerClock */,
+				74C02A732E8E095E197557C7 /* ZIPFoundation */,
 			);
 			productName = RigCapture;
 			productReference = 977367C528AE63FDA3AD8776 /* RigCapture.app */;
@@ -420,6 +429,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				FF71EE507380DA4E3ADFF0A4 /* XCRemoteSwiftPackageReference "PeerClock" */,
+				A62B0787B470F9D89B361E0A /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 9EA4F881F3836E62FDD66EB1 /* Products */;
@@ -455,6 +465,7 @@
 				110650FA38C159D438D368A1 /* RecordingWarmupGateTests.swift in Sources */,
 				61CD97E953A1C9C9EEBD3BDA /* ScheduledCaptureGateTests.swift in Sources */,
 				CEAFBBC9ABD444C6A5A917DA /* SessionConvenienceFileGeneratorTests.swift in Sources */,
+				085CE5D33F9A8E5010DF7421 /* SessionExportPackageBuilderTests.swift in Sources */,
 				B0562975DFD7BC572CDBD792 /* SessionManagerTests.swift in Sources */,
 				6A0596468155500AE6D7CDED /* SyncClockProviderTests.swift in Sources */,
 				0A9C848B9B5AB0FD84811D77 /* SynchronizedRecordingPresentationTests.swift in Sources */,
@@ -511,6 +522,7 @@
 				DF2B9EB22FC7397C02C96E16 /* RigCaptureApp.swift in Sources */,
 				ECCBEF77839634C24EBD4594 /* ScheduledCaptureGate.swift in Sources */,
 				0D0AAB3293F6F259F08C5814 /* SessionConvenienceFileGenerator.swift in Sources */,
+				E48BF553C747CFEA385F53EE /* SessionExportPackageBuilder.swift in Sources */,
 				A05C45434A7FE3C34E6F4EB4 /* SessionManager.swift in Sources */,
 				FF652549A1821C83108637AF /* SessionManifest.swift in Sources */,
 				22E72049AF4894D2BFF9E82D /* SyncClockProvider.swift in Sources */,
@@ -756,6 +768,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		A62B0787B470F9D89B361E0A /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.9.20;
+			};
+		};
 		FF71EE507380DA4E3ADFF0A4 /* XCRemoteSwiftPackageReference "PeerClock" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/hakaru/PeerClock.git";
@@ -771,6 +791,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = FF71EE507380DA4E3ADFF0A4 /* XCRemoteSwiftPackageReference "PeerClock" */;
 			productName = PeerClock;
+		};
+		74C02A732E8E095E197557C7 /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A62B0787B470F9D89B361E0A /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

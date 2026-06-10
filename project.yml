@@ -11,6 +11,9 @@ packages:
   PeerClock:
     url: https://github.com/hakaru/PeerClock.git
     from: 0.4.3
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    from: 0.9.20
 targets:
   RigCapture:
     type: application
@@ -19,6 +22,7 @@ targets:
       - path: RigCapture
     dependencies:
       - package: PeerClock
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rigcapture.app
