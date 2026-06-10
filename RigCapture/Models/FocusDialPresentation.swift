@@ -24,6 +24,28 @@ struct FocusDialValue {
     }
 }
 
+struct FocusWheelScrollMapper {
+    static func index(forContentOffsetY contentOffsetY: Double, rowHeight: Double) -> Int {
+        guard rowHeight.isFinite, rowHeight > 0 else {
+            return 0
+        }
+        let roundedIndex = Int((contentOffsetY / rowHeight).rounded())
+        return min(max(roundedIndex, 0), FocusDialValue.maximumIndex)
+    }
+
+    static func contentOffsetY(forIndex index: Int, rowHeight: Double) -> Double {
+        guard rowHeight.isFinite, rowHeight > 0 else {
+            return 0
+        }
+        let clampedIndex = min(max(index, 0), FocusDialValue.maximumIndex)
+        return Double(clampedIndex) * rowHeight
+    }
+
+    static func value(forContentOffsetY contentOffsetY: Double, rowHeight: Double) -> Double {
+        FocusDialValue.value(for: index(forContentOffsetY: contentOffsetY, rowHeight: rowHeight))
+    }
+}
+
 struct FocusDialOption: Equatable, Identifiable {
     let index: Int
     let value: Double
