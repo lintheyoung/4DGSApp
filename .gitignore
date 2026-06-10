@@ -1,4 +1,5 @@
 .worktrees/
+.superpowers/
 device_pull/
 device_pull_*/
 crash_pull/
