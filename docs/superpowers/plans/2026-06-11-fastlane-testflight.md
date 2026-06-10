@@ -50,4 +50,4 @@
 
 - [x] Run syntax and Xcode settings verification.
 - [x] Confirm git status only contains intended files.
-- [ ] Commit and push the fastlane setup.
+- [x] Commit and push the fastlane setup.
