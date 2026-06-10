@@ -17,6 +17,7 @@ phones are synchronized.
 - [Multi-iPhone 4DGS capture design](docs/superpowers/specs/2026-06-04-multi-iphone-4dgs-capture-design.md)
 - [PeerClock scheduled recording design](docs/superpowers/specs/2026-06-09-peerclock-scheduled-recording-design.md)
 - [ZIP export package design](docs/superpowers/specs/2026-06-10-zip-export-package-design.md)
+- [Internal TestFlight release guide](docs/testflight-internal.md)
 
 ## What It Records
 
@@ -186,6 +187,24 @@ project.yml       XcodeGen project source
 ```
 
 ## Development Commands
+
+Install fastlane for internal TestFlight uploads:
+
+```bash
+brew install fastlane
+cp fastlane/.env.example fastlane/.env
+```
+
+Fill `fastlane/.env` with your App Store Connect API key values, then run:
+
+```bash
+fastlane doctor
+fastlane beta
+```
+
+See [Internal TestFlight release guide](docs/testflight-internal.md) for the
+manual Apple login, App Store Connect app setup, and internal tester group
+steps.
 
 Run the focused export tests:
 

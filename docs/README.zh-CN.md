@@ -15,6 +15,7 @@ Mac / 后处理脚本负责同步校正、标定、COLMAP、3DGS/4DGS 数据整�
 4. [ZIP 导出包设计](superpowers/specs/2026-06-10-zip-export-package-design.md)
 5. [实时预览与参数显示设计](superpowers/specs/2026-06-04-live-preview-telemetry-design.md)
 6. [Hybrid Dashboard UI 设计](superpowers/specs/2026-06-10-hybrid-dashboard-ui-design.md)
+7. [Internal TestFlight 发布指南](testflight-internal.md)
 
 ## 当前 App 已做到什么
 
@@ -24,6 +25,7 @@ Mac / 后处理脚本负责同步校正、标定、COLMAP、3DGS/4DGS 数据整�
 - 支持 PeerClock 共享时间轴和定时同步录制。
 - 支持录制开始/结束的闪光灯提示。
 - 支持导出完整 ZIP，包含原始数据、CSV、`export_manifest.json` 和 session 内部说明。
+- 支持通过 fastlane 打包并上传到 TestFlight internal testing。
 
 ## 后处理最重要的规则
 

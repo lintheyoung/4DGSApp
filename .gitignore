@@ -9,3 +9,13 @@ analysis/device_pulls/
 __pycache__/
 *.xcuserdatad/
 xcuserdata/
+build/
+*.ipa
+*.xcarchive
+*.dSYM.zip
+fastlane/.env
+fastlane/*.p8
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/
+fastlane/test_output/
