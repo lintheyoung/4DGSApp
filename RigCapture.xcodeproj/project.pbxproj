@@ -57,6 +57,7 @@
 		A853993C5E1184852D5EE10C /* CaptureConfigView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4387561E619F6FCDB7D07B7F /* CaptureConfigView.swift */; };
 		A9C744348D1507EC2E3B7679 /* FocusDialPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE17ED857BFD229540D7649 /* FocusDialPresentation.swift */; };
 		AA8C588C9BF4AC9B6005C78A /* CaptureConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 548E0A47163D1280EC759884 /* CaptureConfig.swift */; };
+		ADA0C3B386588D338448A972 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 73725C31243099E73F0D013F /* Assets.xcassets */; };
 		B0562975DFD7BC572CDBD792 /* SessionManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB03C519D368380816C7F492 /* SessionManagerTests.swift */; };
 		B199772A71FE7D368307718D /* DiskSpaceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F05F22150A8A2D4E88ABAA /* DiskSpaceMonitor.swift */; };
 		B5E006AB53D73300F9DCB4FA /* CameraParameterController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BC4DF432D7794F92799C79D /* CameraParameterController.swift */; };
@@ -146,6 +147,7 @@
 		6930CA91AE54247FBF0973A3 /* DepthFormatOption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepthFormatOption.swift; sourceTree = "<group>"; };
 		6CE17ED857BFD229540D7649 /* FocusDialPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusDialPresentation.swift; sourceTree = "<group>"; };
 		7160E8FE71EEB8A880F4C66B /* FocusDialPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusDialPresentationTests.swift; sourceTree = "<group>"; };
+		73725C31243099E73F0D013F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		769CE4F8104E26C81421CFD3 /* CaptureDashboardPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureDashboardPresentationTests.swift; sourceTree = "<group>"; };
 		7AF85E70A6C1756DADA99E38 /* IMURecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IMURecord.swift; sourceTree = "<group>"; };
 		7D070E852441C088F298EFB7 /* JSONLWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONLWriter.swift; sourceTree = "<group>"; };
@@ -241,6 +243,7 @@
 		4B8894A1D4395BEB9FA94BED /* RigCapture */ = {
 			isa = PBXGroup;
 			children = (
+				73725C31243099E73F0D013F /* Assets.xcassets */,
 				5C107909D02E4F3480015ED0 /* App */,
 				FB91914E9584806DB147BF6A /* Capture */,
 				60A846948A9BA69EEEEE20E6 /* Models */,
@@ -392,6 +395,7 @@
 			buildConfigurationList = 4000BC911B58C66D0EC6C667 /* Build configuration list for PBXNativeTarget "RigCapture" */;
 			buildPhases = (
 				85C9E0AA95299E4B410A5EB7 /* Sources */,
+				1EDB642642350B763D5BCAA2 /* Resources */,
 				A517B8545424DE251B2577B3 /* Frameworks */,
 			);
 			buildRules = (
@@ -444,6 +448,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1EDB642642350B763D5BCAA2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ADA0C3B386588D338448A972 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		0F3AEBEFFCADFD1E235D116A /* Sources */ = {
