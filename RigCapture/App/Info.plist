@@ -20,6 +20,10 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
   <key>LSRequiresIPhoneOS</key>
   <true/>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+  <key>UIRequiresFullScreen</key>
+  <true/>
   <key>NSCameraUsageDescription</key>
   <string>RigCapture records camera video for 3D capture sessions.</string>
   <key>NSMicrophoneUsageDescription</key>
