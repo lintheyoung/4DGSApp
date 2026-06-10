@@ -488,7 +488,7 @@ struct ContentView: View {
     }
 }
 
-private struct CaptureModePickerView: View {
+struct CaptureModePickerView: View {
     @Binding var selectedMode: CaptureModePreset
 
     var body: some View {
@@ -502,7 +502,7 @@ private struct CaptureModePickerView: View {
     }
 }
 
-private struct ManualCaptureControlsView: View {
+struct ManualCaptureControlsView: View {
     @Binding var exposurePreset: ExposurePreset
     @Binding var usesManualISO: Bool
     @Binding var manualISO: Double
