@@ -19,6 +19,7 @@ phones are synchronized.
 - [PeerClock scheduled recording design](docs/superpowers/specs/2026-06-09-peerclock-scheduled-recording-design.md)
 - [Local web postprocess workbench](docs/superpowers/specs/2026-06-11-local-web-postprocess-workbench.md)
 - [Local worker install guide](docs/local-worker-install.md)
+- [Companion TanStack local web repo](https://github.com/lintheyoung/rigcapture-local-web)
 
 ## What It Records
 
@@ -50,8 +51,8 @@ Each completed iPhone session is exported as a self-contained ZIP package:
   scheduled stop.
 - Torch flash cues at recording start and stop.
 - ZIP export with raw data, CSV convenience files, manifest, and session README.
-- Local web workbench and local worker for pairing multi-iPhone session ZIPs
-  into training-friendly image datasets.
+- Companion TanStack local web workbench and local worker for pairing
+  multi-iPhone session ZIPs into training-friendly image datasets.
 
 ## Requirements
 
@@ -132,10 +133,10 @@ Install ffmpeg:
 brew install ffmpeg
 ```
 
-Run the worker directly from GitHub:
+Run the worker directly from the companion GitHub repo:
 
 ```bash
-npx --yes --package github:lintheyoung/4DGSApp rigcapture-local-worker
+npx --yes --package github:lintheyoung/rigcapture-local-web rigcapture-local-worker
 ```
 
 The worker listens on:
@@ -152,10 +153,11 @@ where the worker was launched:
 ./.rigcapture-worker/uploads/
 ```
 
-For local UI development:
+For local UI development, use the companion TanStack repo:
 
 ```bash
-cd local-web
+git clone https://github.com/lintheyoung/rigcapture-local-web.git
+cd rigcapture-local-web
 npm install
 npm run worker
 npm run dev
@@ -207,9 +209,14 @@ RigCapture/
 
 RigCaptureTests/  Unit tests
 docs/             Design notes and documentation
-local-web/        Local web UI and local post-processing worker
 postprocess/      Offline analysis and validation utilities
 project.yml       XcodeGen project source
+```
+
+The TanStack local web UI and ffmpeg worker live in the companion repository:
+
+```text
+https://github.com/lintheyoung/rigcapture-local-web
 ```
 
 ## Known Limitations

@@ -7,6 +7,7 @@ crash_pull/
 captures/
 .rigcapture-worker/
 rigcapture_outputs/
+local-web/
 *.zip
 *_paired_60fps/
 *_paired_60fps_preview/

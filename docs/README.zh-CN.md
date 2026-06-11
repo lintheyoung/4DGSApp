@@ -87,7 +87,7 @@ session_xxx.zip
 
 ```bash
 brew install ffmpeg
-npx --yes --package github:lintheyoung/4DGSApp rigcapture-local-worker
+npx --yes --package github:lintheyoung/rigcapture-local-web rigcapture-local-worker
 ```
 
 worker 默认监听：
@@ -101,4 +101,10 @@ http://127.0.0.1:4317
 ```text
 ./rigcapture_outputs/
 ./.rigcapture-worker/uploads/
+```
+
+TanStack 本地 Web 工作台已经独立为 companion repo：
+
+```text
+https://github.com/lintheyoung/rigcapture-local-web
 ```

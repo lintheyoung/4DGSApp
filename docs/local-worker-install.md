@@ -1,7 +1,13 @@
 # RigCapture Local Worker Install
 
-The local worker runs RigCapture post-processing on the user's own computer. It
-does not upload session ZIP files to a cloud backend.
+The local worker now lives in the companion TanStack web repository:
+
+```text
+https://github.com/lintheyoung/rigcapture-local-web
+```
+
+It runs RigCapture post-processing on the user's own computer. It does not
+upload session ZIP files to a cloud backend.
 
 ## Requirements
 
@@ -17,16 +23,16 @@ brew install ffmpeg
 
 ## Run From GitHub
 
-After this repository is pushed to GitHub, the worker can be started directly:
+The worker can be started directly from GitHub:
 
 ```bash
 npx --yes --package github:<owner>/<repo> rigcapture-local-worker
 ```
 
-For this repository name, the command will look like:
+For the companion repository, the command is:
 
 ```bash
-npx --yes --package github:lintheyoung/4DGSApp rigcapture-local-worker
+npx --yes --package github:lintheyoung/rigcapture-local-web rigcapture-local-worker
 ```
 
 If the package is later published to npm, the shorter command will be:

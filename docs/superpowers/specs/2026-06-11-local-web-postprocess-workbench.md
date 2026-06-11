@@ -5,6 +5,8 @@ Date: 2026-06-11
 Status: MVP implementation approved. Updated architecture: deployable web UI
 plus local worker.
 
+Repository: `https://github.com/lintheyoung/rigcapture-local-web`
+
 ## Goal
 
 Build a local-first web workbench for RigCapture post-processing.
@@ -210,7 +212,7 @@ the capture ZIP format:
 
 The first implementation should:
 
-1. Start a local worker with `npx rigcapture-local-worker`.
+1. Start a local worker with `npx --yes --package github:lintheyoung/rigcapture-local-web rigcapture-local-worker`.
 2. Let the browser upload multiple session ZIPs to `127.0.0.1`.
 3. Summarize each ZIP without extracting the whole archive.
 4. Let the user choose post-processing parameters.
@@ -228,7 +230,7 @@ The intended user flow is:
 
 ```bash
 brew install ffmpeg
-npx rigcapture-local-worker
+npx --yes --package github:lintheyoung/rigcapture-local-web rigcapture-local-worker
 ```
 
 Then open the web UI, either:
