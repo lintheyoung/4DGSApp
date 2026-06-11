@@ -1,9 +1,15 @@
+.DS_Store
 .worktrees/
 .superpowers/
 device_pull/
 device_pull_*/
 crash_pull/
 captures/
+.rigcapture-worker/
+rigcapture_outputs/
+*.zip
+*_paired_60fps/
+*_paired_60fps_preview/
 __pycache__/
 *.xcuserdatad/
 xcuserdata/

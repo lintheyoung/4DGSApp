@@ -83,7 +83,7 @@ Expected: all tests pass.
 Run:
 
 ```bash
-xcodebuild -project RigCapture.xcodeproj -scheme RigCapture -destination 'platform=iOS,id=00008150-000225C214E1401C' build
+xcodebuild -project RigCapture.xcodeproj -scheme RigCapture -destination 'platform=iOS,id=<DEVICE_ID>' build
 ```
 
 Expected: build succeeds.
@@ -93,8 +93,8 @@ Expected: build succeeds.
 Run:
 
 ```bash
-xcrun devicectl device install app --device 00008150-000225C214E1401C /Users/dede/Library/Developer/Xcode/DerivedData/RigCapture-aphtbhdmjlwzxjafjlbugoqongpp/Build/Products/Debug-iphoneos/RigCapture.app
-xcrun devicectl device process launch --device 00008150-000225C214E1401C --terminate-existing com.rigcapture.app
+xcrun devicectl device install app --device <DEVICE_ID> "$HOME/Library/Developer/Xcode/DerivedData/RigCapture-*/Build/Products/Debug-iphoneos/RigCapture.app"
+xcrun devicectl device process launch --device <DEVICE_ID> --terminate-existing com.rigcapture.app
 ```
 
 Expected: the app installs and launches on the phone.

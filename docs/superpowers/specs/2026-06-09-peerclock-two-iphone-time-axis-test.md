@@ -14,8 +14,8 @@ This test is about a shared software time axis. It does not make camera exposure
 
 | Device | CoreDevice Identifier | Model | PeerClock Role in Test | Peer ID in Test |
 |---|---|---|---|---|
-| iPhone 17 | `FE007244-860D-5985-83B6-E635597F221E` | `iPhone18,3` | coordinator | `87c1c48f` |
-| iPhone 12 mini | `A31FBBE8-8615-534A-9DB9-6D3D1E7B850B` | `iPhone13,1` | follower | `e516751e` |
+| iPhone 17-class device | `<DEVICE_A_ID>` | `iPhone18,3` | coordinator | `87c1c48f` |
+| iPhone 12 mini-class device | `<DEVICE_B_ID>` | `iPhone13,1` | follower | `e516751e` |
 
 PeerClock elected the lowest peer ID as the coordinator. In this run, iPhone 17 was the coordinator and iPhone 12 mini synchronized to it.
 
@@ -41,7 +41,7 @@ This patch was for external research only and has not been copied into the RigCa
 
 ## Build and Run Commands
 
-The demo was built with the user's Apple Development team:
+The demo was built with an Apple Development team configured locally:
 
 ```bash
 xcodebuild build \
@@ -49,7 +49,7 @@ xcodebuild build \
   -scheme PeerClockDemo \
   -configuration Debug \
   -destination 'generic/platform=iOS' \
-  DEVELOPMENT_TEAM=7PFV5LQYXG \
+  DEVELOPMENT_TEAM=<YOUR_TEAM_ID> \
   PRODUCT_BUNDLE_IDENTIFIER=com.rigcapture.peerclockdemo \
   GENERATE_INFOPLIST_FILE=NO \
   INFOPLIST_FILE=/tmp/PeerClock/Examples/PeerClockDemo/Info.plist \

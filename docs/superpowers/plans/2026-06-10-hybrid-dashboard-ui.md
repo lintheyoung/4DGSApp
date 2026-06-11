@@ -1266,7 +1266,7 @@ Expected:
 Run:
 
 ```bash
-xcodebuild build -project RigCapture.xcodeproj -scheme RigCapture -configuration Debug -destination 'generic/platform=iOS' DEVELOPMENT_TEAM=7PFV5LQYXG PRODUCT_BUNDLE_IDENTIFIER=com.rigcapture.app CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates
+xcodebuild build -project RigCapture.xcodeproj -scheme RigCapture -configuration Debug -destination 'generic/platform=iOS' DEVELOPMENT_TEAM=<YOUR_TEAM_ID> PRODUCT_BUNDLE_IDENTIFIER=com.rigcapture.app CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates
 ```
 
 Expected:
@@ -1279,10 +1279,10 @@ Expected:
 Run:
 
 ```bash
-xcrun devicectl device install app --device FE007244-860D-5985-83B6-E635597F221E /Users/dede/Library/Developer/Xcode/DerivedData/RigCapture-aphtbhdmjlwzxjafjlbugoqongpp/Build/Products/Debug-iphoneos/RigCapture.app
-xcrun devicectl device install app --device A31FBBE8-8615-534A-9DB9-6D3D1E7B850B /Users/dede/Library/Developer/Xcode/DerivedData/RigCapture-aphtbhdmjlwzxjafjlbugoqongpp/Build/Products/Debug-iphoneos/RigCapture.app
-xcrun devicectl device process launch --device FE007244-860D-5985-83B6-E635597F221E --terminate-existing com.rigcapture.app
-xcrun devicectl device process launch --device A31FBBE8-8615-534A-9DB9-6D3D1E7B850B --terminate-existing com.rigcapture.app
+xcrun devicectl device install app --device <DEVICE_A_ID> "$HOME/Library/Developer/Xcode/DerivedData/RigCapture-*/Build/Products/Debug-iphoneos/RigCapture.app"
+xcrun devicectl device install app --device <DEVICE_B_ID> "$HOME/Library/Developer/Xcode/DerivedData/RigCapture-*/Build/Products/Debug-iphoneos/RigCapture.app"
+xcrun devicectl device process launch --device <DEVICE_A_ID> --terminate-existing com.rigcapture.app
+xcrun devicectl device process launch --device <DEVICE_B_ID> --terminate-existing com.rigcapture.app
 ```
 
 Expected:

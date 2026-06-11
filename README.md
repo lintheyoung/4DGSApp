@@ -1,0 +1,239 @@
+# RigCapture
+
+RigCapture is a native iOS capture app and local post-processing toolkit for
+multi-iPhone 4D Gaussian Splatting (4DGS) and dynamic-scene reconstruction
+experiments.
+
+It focuses on reliable raw capture from real iPhones: high-FPS video, audio,
+IMU telemetry, camera parameter snapshots, device capability metadata, and
+per-frame timestamps mapped onto a shared PeerClock time axis when multiple
+phones are synchronized.
+
+> Status: active research prototype. The current stable capture profile is
+> 1920x1080 at 120 fps on real devices.
+
+## Documentation
+
+- [Chinese documentation / 中文文档](docs/README.zh-CN.md)
+- [Multi-iPhone 4DGS capture design](docs/superpowers/specs/2026-06-04-multi-iphone-4dgs-capture-design.md)
+- [PeerClock scheduled recording design](docs/superpowers/specs/2026-06-09-peerclock-scheduled-recording-design.md)
+- [Local web postprocess workbench](docs/superpowers/specs/2026-06-11-local-web-postprocess-workbench.md)
+- [Local worker install guide](docs/local-worker-install.md)
+
+## What It Records
+
+Each completed iPhone session is exported as a self-contained ZIP package:
+
+| Data | File | Notes |
+| --- | --- | --- |
+| Video | `video.mp4` | H.264 camera video, normally 1080p/120 fps for the stable high-FPS profile. |
+| Audio | `audio.m4a` | AAC mono microphone audio, commonly 44.1 kHz. |
+| Frame timeline | `frames.jsonl`, `frames.csv` | Per-frame IDs, local timestamps, and PeerClock synchronized timestamps when available. |
+| IMU | `imu.jsonl` | Gyro, acceleration, gravity, and attitude quaternion samples. |
+| Camera parameters | `camera_params.jsonl`, `camera_params.csv` | Exposure, ISO, white balance, focus, lens position, and zoom snapshots. |
+| Depth metadata | `depth_frames.jsonl` | Depth-frame metadata when a depth-capable capture mode is enabled. |
+| Device capabilities | `device_capabilities.json` | Supported camera formats, FPS ranges, and depth capabilities. |
+| Session manifest | `session.json` | Capture configuration, sync plan, stats, warnings, and file map. |
+| Export summary | `export_manifest.json` | Compact machine-readable summary for post-processing scripts. |
+
+## Current Capabilities
+
+- Native AVFoundation capture pipeline.
+- Stable 1920x1080 / 120 fps recording profile on real iPhones.
+- Real-time preview and compact camera dashboard.
+- Manual camera controls for shutter, ISO, white balance, focus, lens position,
+  and zoom.
+- Focus dial UI with live adjustment and lock-current-value workflow.
+- PeerClock-based shared software timeline for synchronized multi-iPhone
+  recording.
+- Fixed-duration synchronized recording slots, including countdown and
+  scheduled stop.
+- Torch flash cues at recording start and stop.
+- ZIP export with raw data, CSV convenience files, manifest, and session README.
+- Local web workbench and local worker for pairing multi-iPhone session ZIPs
+  into training-friendly image datasets.
+
+## Requirements
+
+For the iOS app:
+
+- macOS with Xcode installed.
+- iOS 17.0 or newer deployment target.
+- One or more real iPhones. The simulator is useful for unit tests but cannot
+  validate real camera timing.
+- Apple Developer signing configured in Xcode.
+- XcodeGen if you want to regenerate `RigCapture.xcodeproj` from `project.yml`.
+
+Swift package dependencies are resolved by Xcode:
+
+- [PeerClock](https://github.com/hakaru/PeerClock)
+- [ZIPFoundation](https://github.com/weichsel/ZIPFoundation)
+
+For local post-processing:
+
+- Node.js 22.12 or newer.
+- Local `ffmpeg`.
+- macOS command line `zip` and `unzip`.
+
+## Quick Start
+
+```bash
+git clone https://github.com/lintheyoung/4DGSApp.git
+cd 4DGSApp
+open RigCapture.xcodeproj
+```
+
+In Xcode:
+
+1. Select the `RigCapture` scheme.
+2. Select a real iPhone target.
+3. Confirm the signing team and bundle identifier.
+4. Build and run.
+5. Grant camera, microphone, and motion permissions on the device.
+
+If you edit `project.yml`, regenerate the project:
+
+```bash
+xcodegen generate
+```
+
+## Capture Workflow
+
+Single-device recording:
+
+1. Open RigCapture.
+2. Confirm the app is ready to record.
+3. Choose the camera and capture settings.
+4. Adjust manual exposure, ISO, white balance, focus, and zoom as needed.
+5. Start recording.
+6. Stop recording or wait for the fixed duration to end.
+7. Export the completed session ZIP.
+
+Multi-iPhone synchronized recording:
+
+1. Open RigCapture on every iPhone in the rig.
+2. Put all phones on the same local network.
+3. Wait for the Sync card to show PeerClock peers and synchronized status.
+4. Configure the same capture profile on every phone.
+5. Arm synchronized recording on each phone before the same future start slot.
+6. Let the scheduled countdown start recording on the shared PeerClock timeline.
+7. Export one ZIP per phone.
+
+For first-pass post-processing, drop the first `0.2` seconds of every exported
+session before comparing frame timing. At 120 fps this is roughly the first 24
+frames, but filtering by `sync_time_from_start_seconds >= 0.2` is more robust
+than dropping a fixed frame count.
+
+## Local Post-Processing Worker
+
+Install ffmpeg:
+
+```bash
+brew install ffmpeg
+```
+
+Run the worker directly from GitHub:
+
+```bash
+npx --yes --package github:lintheyoung/4DGSApp rigcapture-local-worker
+```
+
+The worker listens on:
+
+```text
+http://127.0.0.1:4317
+```
+
+It processes ZIP files locally and writes outputs relative to the directory
+where the worker was launched:
+
+```text
+./rigcapture_outputs/
+./.rigcapture-worker/uploads/
+```
+
+For local UI development:
+
+```bash
+cd local-web
+npm install
+npm run worker
+npm run dev
+```
+
+Open:
+
+```text
+http://127.0.0.1:3000
+```
+
+## Synchronization Notes
+
+RigCapture does not create hardware-level simultaneous exposure. Instead, it
+records enough timing metadata to express every accepted frame on a shared
+software timeline.
+
+For synchronized multi-iPhone recordings:
+
+- Use `frames.csv` column `sync_time_from_start_seconds` as the primary shared
+  frame timeline.
+- Align frames by nearest synchronized time, not by frame index.
+- At 120 fps, nearest-real-frame selection has a half-frame quantization limit
+  of about +/-4.17 ms.
+- The PeerClock shared timeline is useful for post-processing and 4DGS, but
+  LED/audio beacon fusion is still planned for tighter offline synchronization.
+
+The long-term target is a combined synchronization pipeline:
+
+```text
+PeerClock shared software timeline
++ LED visual timecode / rolling-shutter cue
++ audio chirp detection
++ IMU consistency checks
+= fitted global rig timeline with residuals
+```
+
+## Repository Layout
+
+```text
+RigCapture/
+  App/          SwiftUI app entry and Info.plist
+  Capture/      AVFoundation capture, camera control, writers, warmup gates
+  Models/       Codable session, frame, telemetry, and presentation models
+  Sensors/      CoreMotion IMU logging
+  Storage/      JSONL, CSV, session, and ZIP export logic
+  Sync/         PeerClock and scheduled recording support
+  UI/           Dashboard, preview, controls, export, and sync views
+
+RigCaptureTests/  Unit tests
+docs/             Design notes and documentation
+local-web/        Local web UI and local post-processing worker
+postprocess/      Offline analysis and validation utilities
+project.yml       XcodeGen project source
+```
+
+## Known Limitations
+
+- This is a research prototype, not a production camera app.
+- Hardware simultaneous exposure is not implemented.
+- LED/audio offline synchronization is designed but not fully integrated into
+  the app/postprocess pipeline yet.
+- The current audio file is AAC/M4A. Future precise audio sync should use
+  timestamped PCM/sample-buffer capture.
+- Depth capture and 120 fps high-FPS capture are separate device capability
+  trade-offs on current iPhones.
+- Custom rig camera labels are planned so exported sessions can distinguish
+  devices as `iphone12_left`, `iphone17_right`, and similar stable names.
+
+## Privacy and Data
+
+RigCapture records camera video, microphone audio, and motion data. Make sure
+you have permission to record the scene and people involved before collecting
+or sharing datasets.
+
+The local worker is designed so session ZIP files are processed on the user's
+own computer. The web UI sends captures to `127.0.0.1`, not to a cloud backend.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

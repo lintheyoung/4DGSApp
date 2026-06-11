@@ -372,7 +372,6 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					BE1CF91BD8C8BFE014338F65 = {
-						DevelopmentTeam = 7PFV5LQYXG;
 					};
 				};
 			};
@@ -592,7 +591,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = 7PFV5LQYXG;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = RigCapture/App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -610,7 +608,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = 7PFV5LQYXG;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = RigCapture/App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

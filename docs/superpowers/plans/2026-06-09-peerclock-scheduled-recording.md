@@ -1764,7 +1764,7 @@ xcodebuild build \
   -scheme RigCapture \
   -configuration Debug \
   -destination 'generic/platform=iOS' \
-  DEVELOPMENT_TEAM=7PFV5LQYXG \
+  DEVELOPMENT_TEAM=<YOUR_TEAM_ID> \
   PRODUCT_BUNDLE_IDENTIFIER=com.rigcapture.app \
   CODE_SIGN_STYLE=Automatic \
   -allowProvisioningUpdates
@@ -1774,8 +1774,8 @@ Install:
 
 ```bash
 APP="$HOME/Library/Developer/Xcode/DerivedData/RigCapture-*/Build/Products/Debug-iphoneos/RigCapture.app"
-xcrun devicectl device install app --device FE007244-860D-5985-83B6-E635597F221E $APP
-xcrun devicectl device install app --device A31FBBE8-8615-534A-9DB9-6D3D1E7B850B $APP
+xcrun devicectl device install app --device <DEVICE_A_ID> $APP
+xcrun devicectl device install app --device <DEVICE_B_ID> $APP
 ```
 
 If shell glob expansion fails for `APP`, locate the app with:
@@ -1789,8 +1789,8 @@ find "$HOME/Library/Developer/Xcode/DerivedData" -path '*Debug-iphoneos/RigCaptu
 Run:
 
 ```bash
-xcrun devicectl device process launch --device FE007244-860D-5985-83B6-E635597F221E --terminate-existing com.rigcapture.app
-xcrun devicectl device process launch --device A31FBBE8-8615-534A-9DB9-6D3D1E7B850B --terminate-existing com.rigcapture.app
+xcrun devicectl device process launch --device <DEVICE_A_ID> --terminate-existing com.rigcapture.app
+xcrun devicectl device process launch --device <DEVICE_B_ID> --terminate-existing com.rigcapture.app
 ```
 
 Expected: both apps launch. On first run, tap Allow for local network permission.
@@ -1814,13 +1814,13 @@ Use app container copy:
 ```bash
 mkdir -p captures/sync_test_iphone17 captures/sync_test_iphone12
 xcrun devicectl device copy from \
-  --device FE007244-860D-5985-83B6-E635597F221E \
+  --device <DEVICE_A_ID> \
   --domain-type appDataContainer \
   --domain-identifier com.rigcapture.app \
   --source Documents/RigCaptureSessions \
   --destination captures/sync_test_iphone17
 xcrun devicectl device copy from \
-  --device A31FBBE8-8615-534A-9DB9-6D3D1E7B850B \
+  --device <DEVICE_B_ID> \
   --domain-type appDataContainer \
   --domain-identifier com.rigcapture.app \
   --source Documents/RigCaptureSessions \
