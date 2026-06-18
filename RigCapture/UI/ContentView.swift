@@ -50,6 +50,9 @@ struct ContentView: View {
                 focusControl: focusControl,
                 primaryAction: dashboardPrimaryAction,
                 isPreviewVisible: isPreviewVisible,
+                syncControlsDisabled: syncSchedule != nil || isBusy || isRecording,
+                syncGroupSettings: $syncGroupSettings,
+                syncDuration: $syncDuration,
                 usesManualFocus: $usesManualFocus,
                 manualLensPosition: $manualLensPosition,
                 lockCurrentFocusAction: canLockCurrentFocus ? lockCurrentFocus : nil,
@@ -139,7 +142,11 @@ struct ContentView: View {
     }
 
     private var syncSummary: CaptureDashboardSyncSummary {
-        CaptureDashboardSyncSummary(presentation: synchronizedRecordingPresentation)
+        CaptureDashboardSyncSummary(
+            presentation: synchronizedRecordingPresentation,
+            groupSettings: syncGroupSettings,
+            duration: syncDuration
+        )
     }
 
     private var recordingSummary: CaptureDashboardRecordingSummary {

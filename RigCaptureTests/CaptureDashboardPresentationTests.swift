@@ -167,6 +167,34 @@ final class CaptureDashboardPresentationTests: XCTestCase {
         XCTAssertEqual(summary.symbolName, "timer")
     }
 
+    func testSyncSummaryExposesRoleAndDurationForDashboardControls() {
+        let presentation = SynchronizedRecordingPresentation(
+            snapshot: SyncClockSnapshot(
+                source: "peerclock",
+                status: .synced,
+                localPeerID: "local",
+                coordinatorPeerID: "coord",
+                isCoordinator: false,
+                offsetMs: 0.5,
+                rttMs: 6.25,
+                confidence: 0.75,
+                capturedAtPeerClockNs: 105_500_000_000,
+                peerCount: 1
+            ),
+            schedule: nil,
+            nowNs: 105_500_000_000
+        )
+
+        let summary = CaptureDashboardSyncSummary(
+            presentation: presentation,
+            groupSettings: SyncGroupSettings(groupID: "rig-01", role: .participant),
+            duration: .seconds(20)
+        )
+
+        XCTAssertEqual(summary.roleText, "Participant")
+        XCTAssertEqual(summary.durationText, "20s")
+    }
+
     func testPrimaryActionPrefersSynchronizedRecordingWhenAvailable() {
         let action = CaptureDashboardPrimaryActionPresentation(
             recordingControl: RecordingControlPresentation(

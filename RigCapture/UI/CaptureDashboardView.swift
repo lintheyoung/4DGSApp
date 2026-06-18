@@ -12,6 +12,9 @@ struct CaptureDashboardView: View {
     let focusControl: CaptureDashboardFocusControlPresentation
     let primaryAction: CaptureDashboardPrimaryActionPresentation
     let isPreviewVisible: Bool
+    let syncControlsDisabled: Bool
+    @Binding var syncGroupSettings: SyncGroupSettings
+    @Binding var syncDuration: SynchronizedRecordingDuration
     @Binding var usesManualFocus: Bool
     @Binding var manualLensPosition: Double
     let lockCurrentFocusAction: (() -> Void)?
@@ -165,12 +168,11 @@ struct CaptureDashboardView: View {
                 tint: .blue,
                 action: cameraCardAction
             )
-            DashboardStatusCard(
-                title: syncSummary.title,
-                primaryText: syncSummary.primaryText,
-                secondaryText: syncSummary.secondaryText,
-                symbolName: syncSummary.symbolName,
-                tint: .purple,
+            DashboardSyncControlCard(
+                summary: syncSummary,
+                groupSettings: $syncGroupSettings,
+                duration: $syncDuration,
+                isDisabled: syncControlsDisabled,
                 action: syncCardAction
             )
             DashboardStatusCard(

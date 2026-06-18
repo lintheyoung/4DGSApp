@@ -140,11 +140,19 @@ struct CaptureDashboardSyncSummary: Equatable {
     let title = "Sync"
     let primaryText: String
     let secondaryText: String
+    let roleText: String
+    let durationText: String
     let symbolName: String
 
-    init(presentation: SynchronizedRecordingPresentation) {
+    init(
+        presentation: SynchronizedRecordingPresentation,
+        groupSettings: SyncGroupSettings = .default,
+        duration: SynchronizedRecordingDuration = .seconds(10)
+    ) {
         let peerLabel = presentation.peerCountText == "1" ? "peer" : "peers"
         primaryText = "\(presentation.statusText) - \(presentation.peerCountText) \(peerLabel)"
+        roleText = groupSettings.role.title
+        durationText = duration.title
 
         if presentation.slotText != "--" {
             secondaryText = "Countdown \(presentation.countdownText) - RTT \(presentation.rttText)"
