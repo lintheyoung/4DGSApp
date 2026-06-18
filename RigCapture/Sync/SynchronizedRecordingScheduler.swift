@@ -5,10 +5,9 @@ enum SynchronizedRecordingDuration: Equatable, Hashable, Identifiable {
     case manual
 
     static let allCases: [SynchronizedRecordingDuration] = [
+        .seconds(2),
         .seconds(5),
-        .seconds(10),
-        .seconds(20),
-        .manual
+        .seconds(10)
     ]
 
     var id: String {

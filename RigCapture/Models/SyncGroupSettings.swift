@@ -15,6 +15,24 @@ enum SyncCaptureRole: String, CaseIterable, Identifiable, Codable, Equatable {
         }
     }
 
+    var compactTitle: String {
+        switch self {
+        case .controller:
+            return "Lead"
+        case .participant:
+            return "Follow"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .controller:
+            return "target"
+        case .participant:
+            return "iphone"
+        }
+    }
+
     var helpText: String {
         switch self {
         case .controller:

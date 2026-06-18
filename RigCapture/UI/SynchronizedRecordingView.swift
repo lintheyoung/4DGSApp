@@ -18,7 +18,8 @@ struct SynchronizedRecordingView: View {
 
             Picker("Role", selection: $groupSettings.role) {
                 ForEach(SyncCaptureRole.allCases) { role in
-                    Text(role.title).tag(role)
+                    Label(role.compactTitle, systemImage: role.symbolName)
+                        .tag(role)
                 }
             }
             .pickerStyle(.segmented)

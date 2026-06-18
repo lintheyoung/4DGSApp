@@ -10,6 +10,13 @@ final class SyncGroupSettingsTests: XCTestCase {
         XCTAssertTrue(settings.canArmSynchronizedRecording)
     }
 
+    func testRoleControlsExposeIconFriendlyLabels() {
+        XCTAssertEqual(SyncCaptureRole.controller.symbolName, "target")
+        XCTAssertEqual(SyncCaptureRole.controller.compactTitle, "Lead")
+        XCTAssertEqual(SyncCaptureRole.participant.symbolName, "iphone")
+        XCTAssertEqual(SyncCaptureRole.participant.compactTitle, "Follow")
+    }
+
     func testNormalizesGroupIDForMatching() {
         let settings = SyncGroupSettings(groupID: "  Rig-Alpha  ", role: .participant)
 

@@ -2,6 +2,11 @@ import XCTest
 @testable import RigCapture
 
 final class SynchronizedRecordingSchedulerTests: XCTestCase {
+    func testSyncDurationPickerOnlyOffersShortCountdowns() {
+        XCTAssertEqual(SynchronizedRecordingDuration.allCases.map(\.title), ["2s", "5s", "10s"])
+        XCTAssertEqual(SynchronizedRecordingDuration.allCases.compactMap(\.seconds), [2, 5, 10])
+    }
+
     func testComputesNextSharedSlotAfterMinimumLead() {
         let scheduler = SynchronizedRecordingScheduler(
             minimumLeadSeconds: 5,
