@@ -6,19 +6,22 @@ struct SynchronizedRecordingPresentation: Equatable {
     let nowNs: UInt64
     let groupSettings: SyncGroupSettings
     let peers: [PeerClockPeerSummary]
+    let rigMembers: [RigPresenceMemberSummary]
 
     init(
         snapshot: SyncClockSnapshot,
         schedule: SynchronizedRecordingSchedule?,
         nowNs: UInt64,
         groupSettings: SyncGroupSettings = .default,
-        peers: [PeerClockPeerSummary] = []
+        peers: [PeerClockPeerSummary] = [],
+        rigMembers: [RigPresenceMemberSummary] = []
     ) {
         self.snapshot = snapshot
         self.schedule = schedule
         self.nowNs = nowNs
         self.groupSettings = groupSettings
         self.peers = peers
+        self.rigMembers = rigMembers
     }
 
     var canArm: Bool {
@@ -56,6 +59,10 @@ struct SynchronizedRecordingPresentation: Equatable {
 
     var peerCountText: String {
         "\(snapshot.peerCount)"
+    }
+
+    var rigMemberCountText: String {
+        "\(rigMembers.count)"
     }
 
     var offsetText: String {

@@ -27,6 +27,10 @@ struct ContentView: View {
     @State private var syncNowNs: UInt64 = 0
     @State private var syncTickerTask: Task<Void, Never>?
     @State private var syncCommandTask: Task<Void, Never>?
+    @State private var rigPresenceTask: Task<Void, Never>?
+    @State private var rigPresenceHeartbeatTask: Task<Void, Never>?
+    @State private var rigPresenceDirectory = RigPresenceDirectory()
+    @State private var rigMembers: [RigPresenceMemberSummary] = []
     @State private var pendingStartTorchCueTask: Task<Void, Never>?
     @State private var shouldPlayCompletionTorchCue = false
     @State private var handledSyncCommandIDs = Set<UUID>()
@@ -36,6 +40,7 @@ struct ContentView: View {
     private let diskSpaceMonitor = DiskSpaceMonitor()
     private let syncMinimumLeadSeconds = 10.0
     private let syncSlotIntervalSeconds = 10.0
+    private let rigPresenceStaleAfterNs: UInt64 = 5_000_000_000
 
     var body: some View {
         NavigationStack {
@@ -87,11 +92,15 @@ struct ContentView: View {
                 }
                 startSyncClock()
                 startSyncCommandListener()
+                startRigPresenceListener()
+                startRigPresenceHeartbeat()
             }
             .onDisappear {
                 camera.stopPreviewIfIdle()
                 cancelPendingStartTorchCue()
                 torchCueController.cancel()
+                stopRigPresenceHeartbeat()
+                stopRigPresenceListener()
                 stopSyncClock()
                 stopSyncCommandListener()
             }
@@ -133,6 +142,13 @@ struct ContentView: View {
             }
             .onChange(of: manualZoomFactor) { _, _ in
                 updatePreviewFocusIfPossible()
+            }
+            .onChange(of: syncGroupSettings) { _, _ in
+                refreshRigMembers()
+                broadcastRigPresence()
+            }
+            .onChange(of: syncDuration) { _, _ in
+                broadcastRigPresence()
             }
         }
     }
@@ -269,7 +285,8 @@ struct ContentView: View {
             schedule: syncSchedule,
             nowNs: syncNowNs,
             groupSettings: syncGroupSettings,
-            peers: syncProvider.latestPeers
+            peers: syncProvider.latestPeers,
+            rigMembers: rigMembers
         )
     }
 
@@ -526,6 +543,7 @@ struct ContentView: View {
                 let snapshot = syncProvider.snapshot()
                 await MainActor.run {
                     syncNowNs = snapshot.capturedAtPeerClockNs
+                    refreshRigMembers(nowNs: snapshot.capturedAtPeerClockNs)
                 }
                 try? await Task.sleep(for: .milliseconds(100))
             }
@@ -548,6 +566,95 @@ struct ContentView: View {
     private func stopSyncCommandListener() {
         syncCommandTask?.cancel()
         syncCommandTask = nil
+    }
+
+    private func startRigPresenceListener() {
+        guard rigPresenceTask == nil else { return }
+
+        let updates = syncProvider.rigPresenceUpdates
+        rigPresenceTask = Task {
+            for await (_, payload) in updates {
+                await MainActor.run {
+                    handleRigPresence(payload)
+                }
+            }
+        }
+    }
+
+    private func stopRigPresenceListener() {
+        rigPresenceTask?.cancel()
+        rigPresenceTask = nil
+        rigPresenceDirectory.removeAll()
+        rigMembers = []
+    }
+
+    private func startRigPresenceHeartbeat() {
+        guard rigPresenceHeartbeatTask == nil else { return }
+
+        rigPresenceHeartbeatTask = Task { @MainActor in
+            while !Task.isCancelled {
+                broadcastRigPresence()
+                refreshRigMembers()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func stopRigPresenceHeartbeat() {
+        rigPresenceHeartbeatTask?.cancel()
+        rigPresenceHeartbeatTask = nil
+    }
+
+    private func handleRigPresence(_ payload: RigPresencePayload) {
+        let snapshot = syncProvider.snapshot()
+        if payload.senderPeerID == snapshot.localPeerID {
+            return
+        }
+
+        rigPresenceDirectory.upsert(
+            payload,
+            receivedAtPeerClockNs: snapshot.capturedAtPeerClockNs
+        )
+        refreshRigMembers(nowNs: snapshot.capturedAtPeerClockNs)
+    }
+
+    private func refreshRigMembers(nowNs: UInt64? = nil) {
+        let currentNowNs = nowNs ?? syncProvider.snapshot().capturedAtPeerClockNs
+        rigMembers = rigPresenceDirectory.members(
+            matching: syncGroupSettings,
+            nowPeerClockNs: currentNowNs,
+            staleAfterNs: rigPresenceStaleAfterNs
+        )
+    }
+
+    private func broadcastRigPresence() {
+        guard let payload = makeRigPresencePayload() else {
+            return
+        }
+
+        Task {
+            do {
+                try await syncProvider.broadcastRigPresence(payload)
+            } catch {
+                print("[RigCapture] rig presence broadcast failed: \(error)")
+            }
+        }
+    }
+
+    private func makeRigPresencePayload() -> RigPresencePayload? {
+        let snapshot = syncProvider.snapshot()
+        guard let localPeerID = snapshot.localPeerID else {
+            return nil
+        }
+
+        return RigPresencePayload(
+            senderPeerID: localPeerID,
+            groupID: syncGroupSettings.normalizedGroupID,
+            role: syncGroupSettings.role,
+            isReady: canStartRecording && !isBusy && !isRecording,
+            durationSeconds: syncDuration.seconds,
+            issuedAtPeerClockNs: snapshot.capturedAtPeerClockNs
+        )
     }
 
     private func stopSyncClock() {

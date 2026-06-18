@@ -149,8 +149,13 @@ struct CaptureDashboardSyncSummary: Equatable {
         groupSettings: SyncGroupSettings = .default,
         duration: SynchronizedRecordingDuration = .seconds(10)
     ) {
-        let peerLabel = presentation.peerCountText == "1" ? "peer" : "peers"
-        primaryText = "\(presentation.statusText) - \(presentation.peerCountText) \(peerLabel)"
+        if presentation.rigMembers.isEmpty {
+            let peerLabel = presentation.peerCountText == "1" ? "peer" : "peers"
+            primaryText = "\(presentation.statusText) - \(presentation.peerCountText) \(peerLabel)"
+        } else {
+            let peerLabel = presentation.rigMembers.count == 1 ? "rig peer" : "rig peers"
+            primaryText = "\(presentation.statusText) - \(presentation.rigMemberCountText) \(peerLabel)"
+        }
         roleText = groupSettings.role.title
         durationText = duration.title
 

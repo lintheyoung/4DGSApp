@@ -195,6 +195,42 @@ final class CaptureDashboardPresentationTests: XCTestCase {
         XCTAssertEqual(summary.durationText, "20s")
     }
 
+    func testSyncSummaryPrefersRigPresenceMemberCountWhenAvailable() {
+        let presentation = SynchronizedRecordingPresentation(
+            snapshot: SyncClockSnapshot(
+                source: "peerclock",
+                status: .synced,
+                localPeerID: "local",
+                coordinatorPeerID: "coord",
+                isCoordinator: false,
+                offsetMs: 0.5,
+                rttMs: 6.25,
+                confidence: 0.75,
+                capturedAtPeerClockNs: 105_500_000_000,
+                peerCount: 3
+            ),
+            schedule: nil,
+            nowNs: 105_500_000_000,
+            rigMembers: [
+                RigPresenceMemberSummary(
+                    payload: RigPresencePayload(
+                        senderPeerID: "peer-a",
+                        groupID: "rig-01",
+                        role: .participant,
+                        isReady: true,
+                        durationSeconds: 10,
+                        issuedAtPeerClockNs: 105_000_000_000
+                    ),
+                    receivedAtPeerClockNs: 105_000_000_000
+                )
+            ]
+        )
+
+        let summary = CaptureDashboardSyncSummary(presentation: presentation)
+
+        XCTAssertEqual(summary.primaryText, "Synced - 1 rig peer")
+    }
+
     func testPrimaryActionPrefersSynchronizedRecordingWhenAvailable() {
         let action = CaptureDashboardPrimaryActionPresentation(
             recordingControl: RecordingControlPresentation(

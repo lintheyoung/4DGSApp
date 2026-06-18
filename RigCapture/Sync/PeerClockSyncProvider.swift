@@ -46,6 +46,8 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
     private var latestPeerCount = 0
     private let recordingCommandStream: AsyncStream<(String, SynchronizedRecordingCommandPayload)>
     private let recordingCommandContinuation: AsyncStream<(String, SynchronizedRecordingCommandPayload)>.Continuation
+    private let rigPresenceStream: AsyncStream<(String, RigPresencePayload)>
+    private let rigPresenceContinuation: AsyncStream<(String, RigPresencePayload)>.Continuation
 
     init(
         topology: Topology = .mesh,
@@ -56,6 +58,9 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         let stream = AsyncStream<(String, SynchronizedRecordingCommandPayload)>.makeStream()
         recordingCommandStream = stream.stream
         recordingCommandContinuation = stream.continuation
+        let presenceStream = AsyncStream<(String, RigPresencePayload)>.makeStream()
+        rigPresenceStream = presenceStream.stream
+        rigPresenceContinuation = presenceStream.continuation
         latestSnapshot = SyncClockSnapshot(
             source: "peerclock",
             status: .discovering,
@@ -76,6 +81,10 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
 
     var recordingCommands: AsyncStream<(String, SynchronizedRecordingCommandPayload)> {
         recordingCommandStream
+    }
+
+    var rigPresenceUpdates: AsyncStream<(String, RigPresencePayload)> {
+        rigPresenceStream
     }
 
     func snapshot() -> SyncClockSnapshot {
@@ -159,6 +168,15 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         try await clock.broadcast(command)
     }
 
+    func broadcastRigPresence(_ payload: RigPresencePayload) async throws {
+        let encodedPayload = try RigPresenceCommandCodec.encode(payload)
+        let command = Command(
+            type: RigPresenceCommandCodec.commandType,
+            payload: encodedPayload
+        )
+        try await clock.broadcast(command)
+    }
+
     private func markStartedIfNeeded() -> Bool {
         stateLock.lock()
         defer { stateLock.unlock() }
@@ -216,14 +234,21 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
             guard let self else { return }
             for await (sender, command) in self.clock.commands {
                 do {
-                    guard let payload = try SynchronizedRecordingCommandCodec.decode(
+                    if let payload = try SynchronizedRecordingCommandCodec.decode(
                         type: command.type,
                         payload: command.payload
-                    ) else {
+                    ) {
+                        self.recordingCommandContinuation.yield(("\(sender)", payload))
                         continue
                     }
 
-                    self.recordingCommandContinuation.yield(("\(sender)", payload))
+                    if let payload = try RigPresenceCommandCodec.decode(
+                        type: command.type,
+                        payload: command.payload
+                    ) {
+                        self.rigPresenceContinuation.yield(("\(sender)", payload))
+                        continue
+                    }
                 } catch {
                     print("[RigCapture] ignored invalid sync command: \(error)")
                 }

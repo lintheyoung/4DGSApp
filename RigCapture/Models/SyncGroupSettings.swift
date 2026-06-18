@@ -88,3 +88,150 @@ struct PeerClockPeerSummary: Identifiable, Equatable {
         return parts.joined(separator: " - ")
     }
 }
+
+struct RigPresencePayload: Codable, Equatable {
+    let schemaVersion: Int
+    let senderPeerID: String
+    let groupID: String
+    let role: SyncCaptureRole
+    let isReady: Bool
+    let durationSeconds: Int?
+    let issuedAtPeerClockNs: UInt64
+
+    init(
+        senderPeerID: String,
+        groupID: String,
+        role: SyncCaptureRole,
+        isReady: Bool,
+        durationSeconds: Int?,
+        issuedAtPeerClockNs: UInt64,
+        schemaVersion: Int = 1
+    ) {
+        self.schemaVersion = schemaVersion
+        self.senderPeerID = senderPeerID
+        self.groupID = SyncGroupSettings.normalizedGroupID(groupID)
+        self.role = role
+        self.isReady = isReady
+        self.durationSeconds = durationSeconds
+        self.issuedAtPeerClockNs = issuedAtPeerClockNs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case senderPeerID = "sender_peer_id"
+        case groupID = "group_id"
+        case role
+        case isReady = "is_ready"
+        case durationSeconds = "duration_seconds"
+        case issuedAtPeerClockNs = "issued_at_peerclock_ns"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        senderPeerID = try container.decode(String.self, forKey: .senderPeerID)
+        groupID = SyncGroupSettings.normalizedGroupID(try container.decode(String.self, forKey: .groupID))
+        role = try container.decode(SyncCaptureRole.self, forKey: .role)
+        isReady = try container.decode(Bool.self, forKey: .isReady)
+        durationSeconds = try container.decodeIfPresent(Int.self, forKey: .durationSeconds)
+        issuedAtPeerClockNs = try container.decode(UInt64.self, forKey: .issuedAtPeerClockNs)
+    }
+}
+
+enum RigPresenceCommandCodec {
+    static let commandType = "com.rigcapture.sync.presence.v1"
+
+    static func encode(_ payload: RigPresencePayload) throws -> Data {
+        try JSONEncoder().encode(payload)
+    }
+
+    static func decode(type: String, payload: Data) throws -> RigPresencePayload? {
+        guard type == commandType else {
+            return nil
+        }
+
+        return try JSONDecoder().decode(RigPresencePayload.self, from: payload)
+    }
+}
+
+struct RigPresenceMemberSummary: Identifiable, Equatable {
+    let id: String
+    let groupID: String
+    let role: SyncCaptureRole
+    let isReady: Bool
+    let durationSeconds: Int?
+    let issuedAtPeerClockNs: UInt64
+    let lastSeenPeerClockNs: UInt64
+
+    init(payload: RigPresencePayload, receivedAtPeerClockNs: UInt64) {
+        id = payload.senderPeerID
+        groupID = payload.groupID
+        role = payload.role
+        isReady = payload.isReady
+        durationSeconds = payload.durationSeconds
+        issuedAtPeerClockNs = payload.issuedAtPeerClockNs
+        lastSeenPeerClockNs = receivedAtPeerClockNs
+    }
+
+    var roleText: String {
+        role.title
+    }
+
+    var readinessText: String {
+        isReady ? "ready" : "not ready"
+    }
+
+    var durationText: String {
+        guard let durationSeconds else {
+            return "Manual"
+        }
+
+        return "\(durationSeconds)s"
+    }
+
+    var detailText: String {
+        "\(roleText) - \(readinessText) - \(durationText)"
+    }
+}
+
+struct RigPresenceDirectory: Equatable {
+    private var membersByPeerID: [String: RigPresenceMemberSummary] = [:]
+
+    mutating func upsert(_ payload: RigPresencePayload, receivedAtPeerClockNs: UInt64) {
+        membersByPeerID[payload.senderPeerID] = RigPresenceMemberSummary(
+            payload: payload,
+            receivedAtPeerClockNs: receivedAtPeerClockNs
+        )
+    }
+
+    mutating func removeAll() {
+        membersByPeerID.removeAll()
+    }
+
+    func members(
+        matching settings: SyncGroupSettings,
+        nowPeerClockNs: UInt64,
+        staleAfterNs: UInt64
+    ) -> [RigPresenceMemberSummary] {
+        let groupID = settings.normalizedGroupID
+        return membersByPeerID.values
+            .filter { member in
+                guard member.groupID == groupID else {
+                    return false
+                }
+
+                guard nowPeerClockNs >= member.lastSeenPeerClockNs else {
+                    return true
+                }
+
+                return nowPeerClockNs - member.lastSeenPeerClockNs <= staleAfterNs
+            }
+            .sorted { lhs, rhs in
+                if lhs.role != rhs.role {
+                    return lhs.role == .controller
+                }
+
+                return lhs.id < rhs.id
+            }
+    }
+}

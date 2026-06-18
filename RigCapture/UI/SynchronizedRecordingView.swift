@@ -39,6 +39,30 @@ struct SynchronizedRecordingView: View {
             LabeledContent("Confidence", value: presentation.confidenceText)
         }
 
+        Section("Rig Members") {
+            if presentation.rigMembers.isEmpty {
+                Text("No same-group RigCapture peers yet")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(presentation.rigMembers) { member in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(member.roleText)
+                                .font(.headline)
+                            Spacer()
+                            Text(member.id)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(member.detailText)
+                            .font(.caption)
+                            .foregroundStyle(member.isReady ? .green : .secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+
         Section("Peers") {
             if presentation.peers.isEmpty {
                 Text("No peers discovered")
