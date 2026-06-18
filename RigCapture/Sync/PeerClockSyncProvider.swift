@@ -32,6 +32,7 @@ enum PeerClockSnapshotMapper {
 
 final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
     @Published private(set) var latestSnapshot: SyncClockSnapshot
+    @Published private(set) var latestPeers: [PeerClockPeerSummary] = []
 
     private let clock: PeerClock
     private let refreshInterval: Duration
@@ -133,6 +134,7 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         await clock.stop()
 
         markStopped()
+        publishPeerSummaries([])
         publish(
             PeerClockSnapshotMapper.snapshot(
                 localPeerID: "\(clock.localPeerID)",
@@ -202,7 +204,7 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         peersTask = Task { [weak self] in
             guard let self else { return }
             for await peers in self.clock.peers {
-                self.storePeerCount(peers.count)
+                self.storePeers(peers)
                 self.publish(self.snapshot())
             }
         }
@@ -311,6 +313,28 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         latestPeerCount = peerCount
     }
 
+    private func storePeers(_ peers: [Peer]) {
+        let coordinatorID = clock.coordinatorID
+        let summaries = peers
+            .map { peer in
+                PeerClockPeerSummary(
+                    id: "\(peer.id)",
+                    displayName: peer.name,
+                    connectionStateText: Self.connectionStateText(peer.status.connectionState),
+                    isCoordinator: peer.id == coordinatorID,
+                    roundTripMs: peer.status.syncQuality.map { Double($0.roundTripDelayNs) / 1_000_000 },
+                    confidence: peer.status.syncQuality?.confidence
+                )
+            }
+            .sorted { $0.id < $1.id }
+
+        stateLock.lock()
+        latestPeerCount = peers.count
+        stateLock.unlock()
+
+        publishPeerSummaries(summaries)
+    }
+
     private func currentPeerCount() -> Int {
         stateLock.lock()
         defer { stateLock.unlock() }
@@ -318,9 +342,26 @@ final class PeerClockSyncProvider: ObservableObject, SyncClockProvider {
         return latestPeerCount
     }
 
+    private func publishPeerSummaries(_ peers: [PeerClockPeerSummary]) {
+        Task { @MainActor [weak self] in
+            self?.latestPeers = peers
+        }
+    }
+
     private func publish(_ snapshot: SyncClockSnapshot) {
         Task { @MainActor [weak self] in
             self?.latestSnapshot = snapshot
+        }
+    }
+
+    private static func connectionStateText(_ state: ConnectionState) -> String {
+        switch state {
+        case .connected:
+            return "connected"
+        case .degraded:
+            return "degraded"
+        case .disconnected:
+            return "disconnected"
         }
     }
 }

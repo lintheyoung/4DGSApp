@@ -4,9 +4,27 @@ struct SynchronizedRecordingPresentation: Equatable {
     let snapshot: SyncClockSnapshot
     let schedule: SynchronizedRecordingSchedule?
     let nowNs: UInt64
+    let groupSettings: SyncGroupSettings
+    let peers: [PeerClockPeerSummary]
+
+    init(
+        snapshot: SyncClockSnapshot,
+        schedule: SynchronizedRecordingSchedule?,
+        nowNs: UInt64,
+        groupSettings: SyncGroupSettings = .default,
+        peers: [PeerClockPeerSummary] = []
+    ) {
+        self.snapshot = snapshot
+        self.schedule = schedule
+        self.nowNs = nowNs
+        self.groupSettings = groupSettings
+        self.peers = peers
+    }
 
     var canArm: Bool {
-        snapshot.status == .synced && snapshot.peerCount > 0
+        groupSettings.canArmSynchronizedRecording &&
+            snapshot.status == .synced &&
+            snapshot.peerCount > 0
     }
 
     var statusText: String {

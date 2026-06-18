@@ -39,6 +39,7 @@ struct CameraDashboardSheet: View {
 
 struct SyncDashboardSheet: View {
     let presentation: SynchronizedRecordingPresentation
+    @Binding var groupSettings: SyncGroupSettings
     @Binding var duration: SynchronizedRecordingDuration
     let isArmed: Bool
     let isBusy: Bool
@@ -50,6 +51,7 @@ struct SyncDashboardSheet: View {
             List {
                 SynchronizedRecordingView(
                     presentation: presentation,
+                    groupSettings: $groupSettings,
                     duration: $duration,
                     isArmed: isArmed,
                     isBusy: isBusy,

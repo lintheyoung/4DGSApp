@@ -21,6 +21,7 @@ struct ContentView: View {
     @State private var manualLensPosition = 1.0
     @State private var manualZoomFactor = 1.0
     @State private var autoParameterSettleEnabled = true
+    @State private var syncGroupSettings = SyncGroupSettings.default
     @State private var syncDuration = SynchronizedRecordingDuration.seconds(10)
     @State private var syncSchedule: SynchronizedRecordingSchedule?
     @State private var syncNowNs: UInt64 = 0
@@ -195,6 +196,7 @@ struct ContentView: View {
         case .sync:
             SyncDashboardSheet(
                 presentation: synchronizedRecordingPresentation,
+                groupSettings: $syncGroupSettings,
                 duration: $syncDuration,
                 isArmed: syncSchedule != nil,
                 isBusy: isBusy,
@@ -258,7 +260,9 @@ struct ContentView: View {
         SynchronizedRecordingPresentation(
             snapshot: syncProvider.latestSnapshot,
             schedule: syncSchedule,
-            nowNs: syncNowNs
+            nowNs: syncNowNs,
+            groupSettings: syncGroupSettings,
+            peers: syncProvider.latestPeers
         )
     }
 
@@ -442,6 +446,10 @@ struct ContentView: View {
     private func armSynchronizedRecording() {
         print("[RigCapture] sync arm tapped; state=\(camera.state); canStart=\(canStartRecording); isBusy=\(isBusy)")
         guard !isBusy, canStartRecording, let selection else { return }
+        guard syncGroupSettings.canArmSynchronizedRecording else {
+            print("[RigCapture] sync arm ignored; local role=\(syncGroupSettings.role.rawValue)")
+            return
+        }
 
         let snapshot = syncProvider.snapshot()
         guard snapshot.status == .synced, snapshot.peerCount > 0 else {
@@ -460,7 +468,10 @@ struct ContentView: View {
         let payload = SynchronizedRecordingCommandPayload(
             commandID: UUID(),
             issuedAtPeerClockNs: snapshot.capturedAtPeerClockNs,
-            schedule: schedule
+            schedule: schedule,
+            groupID: syncGroupSettings.normalizedGroupID,
+            senderRole: syncGroupSettings.role,
+            schemaVersion: 2
         )
         handledSyncCommandIDs.insert(payload.commandID)
         let request = makeScheduledRecordingRequest(
@@ -544,13 +555,23 @@ struct ContentView: View {
         _ payload: SynchronizedRecordingCommandPayload,
         sender: String
     ) {
+        guard syncGroupSettings.matches(commandGroupID: payload.groupID) else {
+            print("[RigCapture] sync command ignored; sender=\(sender), command group=\(payload.groupID ?? "legacy"), local group=\(syncGroupSettings.normalizedGroupID)")
+            return
+        }
+
+        guard syncGroupSettings.canFollowRemoteRecordingCommand else {
+            print("[RigCapture] sync command ignored; local role=\(syncGroupSettings.role.rawValue)")
+            return
+        }
+
         guard !handledSyncCommandIDs.contains(payload.commandID) else {
             return
         }
 
         handledSyncCommandIDs.insert(payload.commandID)
 
-        print("[RigCapture] sync command received from \(sender); command=\(payload.commandID), slot=\(payload.schedule.slotID)")
+        print("[RigCapture] sync command received from \(sender); command=\(payload.commandID), slot=\(payload.schedule.slotID), group=\(payload.groupID ?? "legacy")")
         guard !isBusy, !isRecording, canStartRecording, let selection else {
             print("[RigCapture] sync command ignored; state=\(camera.state), canStart=\(canStartRecording), isBusy=\(isBusy)")
             return

@@ -87,17 +87,23 @@ struct SynchronizedRecordingCommandPayload: Codable, Equatable {
     let commandID: UUID
     let issuedAtPeerClockNs: UInt64
     let schedule: SynchronizedRecordingSchedule
+    let groupID: String?
+    let senderRole: SyncCaptureRole?
 
     init(
         commandID: UUID,
         issuedAtPeerClockNs: UInt64,
         schedule: SynchronizedRecordingSchedule,
+        groupID: String? = nil,
+        senderRole: SyncCaptureRole? = nil,
         schemaVersion: Int = 1
     ) {
         self.schemaVersion = schemaVersion
         self.commandID = commandID
         self.issuedAtPeerClockNs = issuedAtPeerClockNs
         self.schedule = schedule
+        self.groupID = groupID
+        self.senderRole = senderRole
     }
 
     enum CodingKeys: String, CodingKey {
@@ -105,6 +111,8 @@ struct SynchronizedRecordingCommandPayload: Codable, Equatable {
         case commandID = "command_id"
         case issuedAtPeerClockNs = "issued_at_peerclock_ns"
         case schedule
+        case groupID = "group_id"
+        case senderRole = "sender_role"
     }
 }
 

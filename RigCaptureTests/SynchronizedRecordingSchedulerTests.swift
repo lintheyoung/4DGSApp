@@ -85,6 +85,59 @@ final class SynchronizedRecordingSchedulerTests: XCTestCase {
         XCTAssertEqual(decoded, payload)
     }
 
+    func testSynchronizedRecordingCommandPayloadIncludesGroupMetadata() throws {
+        let payload = SynchronizedRecordingCommandPayload(
+            commandID: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!,
+            issuedAtPeerClockNs: 101_000_000_000,
+            schedule: SynchronizedRecordingSchedule(
+                scheduledStartPeerClockNs: 120_000_000_000,
+                scheduledStopPeerClockNs: 130_000_000_000,
+                slotID: 12,
+                durationSeconds: 10
+            ),
+            groupID: "rig-alpha",
+            senderRole: .controller
+        )
+
+        let encoded = try SynchronizedRecordingCommandCodec.encode(payload)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let decoded = try XCTUnwrap(try SynchronizedRecordingCommandCodec.decode(
+            type: SynchronizedRecordingCommandCodec.commandType,
+            payload: encoded
+        ))
+
+        XCTAssertEqual(object["group_id"] as? String, "rig-alpha")
+        XCTAssertEqual(object["sender_role"] as? String, "controller")
+        XCTAssertEqual(decoded, payload)
+    }
+
+    func testSynchronizedRecordingCommandPayloadDecodesLegacyPayloadWithoutGroupMetadata() throws {
+        let json = """
+        {
+          "schema_version": 1,
+          "command_id": "11111111-2222-3333-4444-555555555555",
+          "issued_at_peerclock_ns": 101000000000,
+          "schedule": {
+            "mode": "shared_slot",
+            "minimum_lead_seconds": 10,
+            "slot_interval_seconds": 10,
+            "scheduled_start_peerclock_ns": 120000000000,
+            "scheduled_stop_peerclock_ns": 130000000000,
+            "slot_id": 12,
+            "duration_seconds": 10
+          }
+        }
+        """.data(using: .utf8)!
+
+        let decoded = try XCTUnwrap(try SynchronizedRecordingCommandCodec.decode(
+            type: SynchronizedRecordingCommandCodec.commandType,
+            payload: json
+        ))
+
+        XCTAssertNil(decoded.groupID)
+        XCTAssertNil(decoded.senderRole)
+    }
+
     func testSynchronizedRecordingCommandIgnoresUnknownCommandType() throws {
         let payload = SynchronizedRecordingCommandPayload(
             commandID: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!,

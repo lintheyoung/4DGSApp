@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SynchronizedRecordingView: View {
     let presentation: SynchronizedRecordingPresentation
+    @Binding var groupSettings: SyncGroupSettings
     @Binding var duration: SynchronizedRecordingDuration
     let isArmed: Bool
     let isBusy: Bool
@@ -9,6 +10,59 @@ struct SynchronizedRecordingView: View {
     let cancelAction: () -> Void
 
     var body: some View {
+        Section("Rig Group") {
+            TextField("Group ID", text: $groupSettings.groupID)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .disabled(isArmed || isBusy)
+
+            Picker("Role", selection: $groupSettings.role) {
+                ForEach(SyncCaptureRole.allCases) { role in
+                    Text(role.title).tag(role)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(isArmed || isBusy)
+
+            Text(groupSettings.role.helpText)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+
+        Section("PeerClock") {
+            LabeledContent("Sync", value: presentation.statusText)
+            LabeledContent("Coordinator", value: presentation.coordinatorText)
+            LabeledContent("Local Peer", value: presentation.localPeerText)
+            LabeledContent("Peers", value: presentation.peerCountText)
+            LabeledContent("Offset", value: presentation.offsetText)
+            LabeledContent("RTT", value: presentation.rttText)
+            LabeledContent("Confidence", value: presentation.confidenceText)
+        }
+
+        Section("Peers") {
+            if presentation.peers.isEmpty {
+                Text("No peers discovered")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(presentation.peers) { peer in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(peer.titleText)
+                                .font(.headline)
+                            Spacer()
+                            Text(peer.id)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(peer.detailText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+
         Section("Sync Recording") {
             Picker("Duration", selection: $duration) {
                 ForEach(SynchronizedRecordingDuration.allCases) { duration in
@@ -17,13 +71,6 @@ struct SynchronizedRecordingView: View {
             }
             .disabled(isArmed || isBusy)
 
-            LabeledContent("Sync", value: presentation.statusText)
-            LabeledContent("Coordinator", value: presentation.coordinatorText)
-            LabeledContent("Local Peer", value: presentation.localPeerText)
-            LabeledContent("Peers", value: presentation.peerCountText)
-            LabeledContent("Offset", value: presentation.offsetText)
-            LabeledContent("RTT", value: presentation.rttText)
-            LabeledContent("Confidence", value: presentation.confidenceText)
             LabeledContent("Slot", value: presentation.slotText)
             LabeledContent("Countdown", value: presentation.countdownText)
 
@@ -45,6 +92,12 @@ struct SynchronizedRecordingView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!presentation.canArm || isBusy)
+
+                if !groupSettings.canArmSynchronizedRecording {
+                    Text("Switch this device to Controller to arm synchronized recording.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -52,6 +105,7 @@ struct SynchronizedRecordingView: View {
 
 #Preview {
     @Previewable @State var duration = SynchronizedRecordingDuration.seconds(10)
+    @Previewable @State var groupSettings = SyncGroupSettings.default
 
     List {
         SynchronizedRecordingView(
@@ -76,6 +130,7 @@ struct SynchronizedRecordingView: View {
                 ),
                 nowNs: 105_500_000_000
             ),
+            groupSettings: $groupSettings,
             duration: $duration,
             isArmed: true,
             isBusy: false,
